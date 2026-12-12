@@ -50,3 +50,7 @@ BOLGE_CLUSTER_ESLESME = {BOLGE: [f"{il} Merkez" for il in ILLER]}
 # AVB raporu (Ham_Data / Cluster Kayıp Analizi) cluster adı -> revize AVB sheet adı
 AVB_CLUSTER_SIRASI = ["A_1", "A_2", "İL-B", "İL-C", "İL-D"]
 AVB_CLUSTER_ESLESME = {c: c for c in AVB_CLUSTER_SIRASI}
+
+# AVB sheeti: bu yıldan ÖNCEKİ yılların AVB verisi revize şablonunda "dondurulmuş" olarak
+# durur (birebir kopyalanır, DB'den uzatılmaz); bu yıl ve sonrası DB'deki avb_ham ile uzatılır.
+AVB_CANLI_YIL = int(os.environ.get("AVB_CANLI_YIL", "2026"))

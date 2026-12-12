@@ -28,7 +28,7 @@ import openpyxl
 import math
 from veritabani import baglanti_olustur, haftalik_kesinti_sayisi_hesapla, revize_df_upsert, aku_df_upsert, sicaklik_df_upsert
 # JWT ayarları
-from config import SECRET_KEY, UYGULAMA_ADI, UYGULAMA_KISA_ADI, CORS_ORIGINS, BOLGE, BOLGE_IL_ESLESME, BOLGE_CLUSTER_ESLESME  # gizli bilgiler ortam değişkeninden
+from config import AVB_CANLI_YIL, SECRET_KEY, UYGULAMA_ADI, UYGULAMA_KISA_ADI, CORS_ORIGINS, BOLGE, BOLGE_IL_ESLESME, BOLGE_CLUSTER_ESLESME  # gizli bilgiler ortam değişkeninden
 ALGORITHM = "HS256"
 TOKEN_SURE_SAAT = 8
 security = HTTPBearer()
@@ -506,7 +506,7 @@ async def veri_yukle(
             hazir = _revize_hazir_yolu(yil)
             tum_kesintiler_export_et(sablon, hazir, yil=yil)
             ozet_format_export_et(hazir, yil=yil)
-            if yil != 2025:
+            if yil >= AVB_CANLI_YIL:
                 avb_export_et(hazir)
             print(f"{yil} hazır dosya güncellendi")
         except Exception as e:
@@ -603,7 +603,7 @@ async def mains_yenile_endpoint(data_dosyalari: List[UploadFile] = File(...)):
             hazir = _revize_hazir_yolu(yil)
             tum_kesintiler_export_et(sablon, hazir, yil=yil)
             ozet_format_export_et(hazir, yil=yil)
-            if yil != 2025:
+            if yil >= AVB_CANLI_YIL:
                 avb_export_et(hazir)
     except Exception as e:
         hatalar.append(f"hazır dosya güncelleme: {e}")
@@ -659,7 +659,7 @@ async def mains_yenile_tarih_endpoint(data: dict):
             hazir = _revize_hazir_yolu(yil)
             tum_kesintiler_export_et(sablon, hazir, yil=yil)
             ozet_format_export_et(hazir, yil=yil)
-            if yil != 2025:
+            if yil >= AVB_CANLI_YIL:
                 avb_export_et(hazir)
     except Exception as e:
         hatalar.append(f"hazır dosya güncelleme: {e}")
@@ -773,7 +773,7 @@ def revize_indir(
         tum_kesintiler_export_et(sablon, cikti, week_filtresi=haftalik_liste, yil=yil, site_id=site_id_listesi)
         if not sade:
             ozet_format_export_et(cikti, week_filtresi=haftalik_liste, yil=yil)
-        if yil != 2025:
+        if yil >= AVB_CANLI_YIL:
             # AVB sheeti hafta/saha filtresinden BAĞIMSIZ (her zaman tüm yıl, filtre
             # uygulanmaz) - avb_export_et() DB'den okuma deniyor (her seferinde
             # "averaj" kolonu hatasıyla başarısız oluyor, satır aşağıda düşmüyor
@@ -870,7 +870,7 @@ def _revize_yukle_arka_plan(is_id: str, gecici_yol: str, yil: int):
         _log("yillik_hesaplamalar bitti")
         agirlik_2w_yuzde_guncelle()
         _log("agirlik guncellendi")
-        avb_sheet_kopyala_coklu(gecici_yol, sablon, [('AVB', yil == 2025), ('Etki Analiz Kodları', False)], wb_kaynak=wb_revize)
+        avb_sheet_kopyala_coklu(gecici_yol, sablon, [('AVB', yil < AVB_CANLI_YIL), ('Etki Analiz Kodları', False)], wb_kaynak=wb_revize)
         _log("avb_sheet_kopyala bitti")
         wb_revize.close()
         hazir = _revize_hazir_yolu(yil)
@@ -880,7 +880,7 @@ def _revize_yukle_arka_plan(is_id: str, gecici_yol: str, yil: int):
         _log("tum_kesintiler_export_et bitti")
         ozet_format_export_et(hazir, yil=yil, wb=wb_hazir, kaydet=False)
         _log("ozet_format_export_et bitti")
-        if yil != 2025:
+        if yil >= AVB_CANLI_YIL:
             avb_export_et(hazir, wb=wb_hazir, kaydet=False)
             _log("avb_export_et bitti")
         wb_hazir.save(hazir)
@@ -2923,7 +2923,7 @@ async def admin_il_cluster_yenile():
             wb_hazir = openpyxl.load_workbook(hazir)
             tum_kesintiler_export_et(sablon, hazir, yil=yil, wb=wb_hazir, kaydet=False)
             ozet_format_export_et(hazir, yil=yil, wb=wb_hazir, kaydet=False)
-            if yil != 2025:
+            if yil >= AVB_CANLI_YIL:
                 avb_export_et(hazir, wb=wb_hazir, kaydet=False)
             wb_hazir.save(hazir)
             wb_hazir.close()
@@ -2948,7 +2948,7 @@ async def admin_hazir_yenile():
             wb_hazir = openpyxl.load_workbook(hazir)
             tum_kesintiler_export_et(sablon, hazir, yil=yil, wb=wb_hazir, kaydet=False)
             ozet_format_export_et(hazir, yil=yil, wb=wb_hazir, kaydet=False)
-            if yil != 2025:
+            if yil >= AVB_CANLI_YIL:
                 avb_export_et(hazir, wb=wb_hazir, kaydet=False)
             wb_hazir.save(hazir)
             wb_hazir.close()
@@ -2972,7 +2972,7 @@ async def admin_avb_sablon_ileri_al(
     try:
         tum_kesintiler_export_et(sablon, hazir, yil=yil)
         ozet_format_export_et(hazir, yil=yil)
-        if yil != 2025:
+        if yil >= AVB_CANLI_YIL:
             avb_export_et(hazir)
 
         sonuc = avb_sablon_ileri_al(hazir, sablon, tarih, yil=yil)
@@ -2981,7 +2981,7 @@ async def admin_avb_sablon_ileri_al(
 
         tum_kesintiler_export_et(sablon, hazir, yil=yil)
         ozet_format_export_et(hazir, yil=yil)
-        if yil != 2025:
+        if yil >= AVB_CANLI_YIL:
             avb_export_et(hazir)
 
         return {"basarili": True, "kesim_tarihi": sonuc.get('kesim_tarihi'), "yil": yil}
@@ -3035,7 +3035,7 @@ async def admin_tarih_sil(tarih: str = Query(..., description="YYYY-MM-DD")):
         hazir = _revize_hazir_yolu(yil)
         tum_kesintiler_export_et(sablon, hazir, yil=yil)
         ozet_format_export_et(hazir, yil=yil)
-        if yil != 2025:
+        if yil >= AVB_CANLI_YIL:
             avb_export_et(hazir)
         return {"basarili": True, "silinen": silinecek}
     except Exception as e:

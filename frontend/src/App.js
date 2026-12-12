@@ -739,6 +739,7 @@ function App() {
                     style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
                     <option value="2026">2026</option>
                     <option value="2025">2025</option>
+                    <option value="2024">2024</option>
                   </select>
                 </div>
                 <button onClick={revizeIndir} disabled={indiriliyor}
@@ -756,6 +757,7 @@ function App() {
                 style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
                 <option value="2026">2026</option>
                 <option value="2025">2025</option>
+                <option value="2024">2024</option>
               </select>
               <input type="file" accept=".xlsx" onChange={e => setRevizeYuklemeFile(e.target.files[0])} />
               <button onClick={revizeYukle} disabled={revizeYukleniyor}
@@ -816,6 +818,7 @@ function App() {
                       <option value="">Tümü</option>
                       <option value="2026">2026</option>
                       <option value="2025">2025</option>
+                      <option value="2024">2024</option>
                     </select>
                   </div>
                   <button onClick={async () => {

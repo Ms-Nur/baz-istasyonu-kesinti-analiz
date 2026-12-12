@@ -603,7 +603,7 @@ def yillik_hesaplamalari_guncelle():
     ham_cursor = conn._conn.cursor()
 
     guncellemeler = []
-    for yil in [2025, 2026]:
+    for yil in sorted(int(y) for y in df['yil'].dropna().unique()):  # DB'deki tüm yıllar (2024, 2025, 2026...)
         df_yil = df[df['yil'] == yil].copy()
         if df_yil.empty:
             continue

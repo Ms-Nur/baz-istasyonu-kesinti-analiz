@@ -676,7 +676,7 @@ const aySecimYapIlce = async (ay) => {
   );
 
   const yilOzet = ozet?.[String(aktifYil)];
-  const karsiYil = ozet?.[aktifYil === 2026 ? "2025" : "2026"];
+  const karsiYil = ozet?.[String(aktifYil - 1)];  // bir önceki yıl
 
   // İl filtresi
   const iller = ["TUMU", ...ILLER];
@@ -714,6 +714,7 @@ const aySecimYapIlce = async (ay) => {
             fontSize: 13, background: "#185FA5", color: "#fff", fontWeight: 600 }}>
           <option value={2026}>2026</option>
           <option value={2025}>2025</option>
+          <option value={2024}>2024</option>
         </select>
       </div>
 
@@ -735,7 +736,7 @@ const aySecimYapIlce = async (ay) => {
           {/* KPI Kartları */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 20 }}>
             <KpiKart label="Toplam Kesinti" value={(ayDetay || yilOzet).toplam_kesinti.toLocaleString("tr-TR")}
-              sub={seciliAyGenel ? `${seciliAyGenel} · Tümü: ${yilOzet.toplam_kesinti.toLocaleString("tr-TR")}` : karsiYil ? `${aktifYil === 2026 ? "2025" : "2026"}: ${karsiYil.toplam_kesinti.toLocaleString("tr-TR")}` : null} />
+              sub={seciliAyGenel ? `${seciliAyGenel} · Tümü: ${yilOzet.toplam_kesinti.toLocaleString("tr-TR")}` : karsiYil ? `${aktifYil - 1}: ${karsiYil.toplam_kesinti.toLocaleString("tr-TR")}` : null} />
             <KpiKart label="Tekil Saha" value={yilOzet.tekil_saha.toLocaleString("tr-TR")} />
             <KpiKart label="Toplam Süre" value={`${yilOzet.toplam_sure.toLocaleString("tr-TR")} sa`} />
             <KpiKart label="Ort. Süre" value={`${yilOzet.ort_sure} sa`}
@@ -1101,7 +1102,7 @@ const aySecimYapIlce = async (ay) => {
               {clusterYilListesiAcik && (
                 <div style={{ position: "absolute", top: "110%", right: 0, background: "#fff", border: "1px solid #E2E8F0",
                   borderRadius: 6, boxShadow: "0 4px 12px rgba(0,0,0,0.1)", zIndex: 10, minWidth: 100 }}>
-                  {(ustKategoriYillikVeri?.yillar?.length ? ustKategoriYillikVeri.yillar : [2026, 2025]).map(y => (
+                  {(ustKategoriYillikVeri?.yillar?.length ? ustKategoriYillikVeri.yillar : [2026, 2025, 2024]).map(y => (
                     <label key={y} style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", cursor: "pointer" }}>
                       <input type="checkbox" checked={clusterYillar.includes(y)}
                         onChange={e => {

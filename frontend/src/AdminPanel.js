@@ -232,7 +232,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
       const res = await authFetch(`${DIRECT_API}/admin/hazir-yenile`, { method: "POST" });
       const data = await res.json();
       if (data.basarili) {
-        setHazirMesaj("Hazır dosyalar (2025/2026) yeniden oluşturuldu");
+        setHazirMesaj("Hazır dosyalar (tüm yıllar) yeniden oluşturuldu");
       } else {
         setHazirHata(data.hata || "Hata oluştu");
       }
@@ -582,7 +582,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
         <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "24px", maxWidth: 480 }}>
           <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>Hazır Dosyaları Yenile</div>
           <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
-            Filtresiz "Tüm Kesintiler" indirmesinde kullanılan 2025/2026 hazır Excel dosyalarını
+            Filtresiz "Tüm Kesintiler" indirmesinde kullanılan tüm yılların hazır Excel dosyalarını
             veritabanından yeniden üretir. Export/format mantığında bir düzeltme yapıldığında
             (ör. bir kolon hesaplaması) yeni veri yüklemesi beklemeden burada tek tıkla uygulanır.
           </div>
@@ -788,7 +788,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
               "KPI-GENEL 2G3G/LTE TRAFFIC AVAILABILITY" + "2G/3G/LTE DATA VOLUME TB" kolonlarını
               içeren ham bölge excelini yükler (ör. ornek_veri/kpi_bolge.xlsx). Dosyada 2 yıl (ör.
-              2025+2026) aynı anda bulunduğundan tek yükleme ikisini de işler. Aynı tarih tekrar
+              2024+2025+2026) aynı anda bulunduğundan tek yükleme ikisini de işler. Aynı tarih tekrar
               yüklenirse mevcut değerler korunur (NULL ile ezilmez), sadece gelen alanlar güncellenir.
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>

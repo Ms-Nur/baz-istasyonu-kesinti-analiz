@@ -331,7 +331,7 @@ def avb_sablon_ileri_al(hazir_yolu: str, sablon_yolu: str, kesim_tarihi, yil: in
         print(f"avb_sablon_ileri_al: {kesim_tarihi} sonrası satırlar kırpıldı "
               f"({len(silinecek_satirlar)} satır silindi), şablona yazılıyor...")
 
-        avb_sheet_kopyala(gecici_yol, sablon_yolu, 'AVB', birebir=(yil == 2025))
+        avb_sheet_kopyala(gecici_yol, sablon_yolu, 'AVB', birebir=(yil < CANLI_YIL))
         return {'basarili': True, 'kesim_tarihi': str(kesim_dt.date())}
     finally:
         try:
@@ -772,7 +772,7 @@ def avb_puan_renk(hucre, puan):
         hucre.font = AVB_020_FONT
 
 
-from config import AVB_CLUSTER_ESLESME as CLUSTER_ESLESME, AVB_CLUSTER_SIRASI as CLUSTER_SIRASI
+from config import AVB_CLUSTER_ESLESME as CLUSTER_ESLESME, AVB_CLUSTER_SIRASI as CLUSTER_SIRASI, AVB_CANLI_YIL as CANLI_YIL
 
 # Günlük yüklenen (biriken) Cluster Kayıp Analizi dosyası - CLUSTER_ETKI_% buradan okunur.
 # mainpy.txt'teki CLUSTER_KAYIP sabitiyle aynı yolu gösterir.

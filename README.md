@@ -70,20 +70,27 @@ gcloud run deploy baz-analiz --source . --region europe-west1 --allow-unauthenti
 ## İlk veri yükleme sırası (Admin ile giriş yaptıktan sonra)
 
 1. **Veri & İndirme → Referans Yükle:** `ornek_veri/referans.xlsx`
-2. **Revize Yükle:** `ornek_veri/revize/revize_2025.xlsx` (yıl 2025), sonra `revize_2026.xlsx` (yıl 2026)
+2. **Revize Yükle:** `ornek_veri/revize/revize_2024.xlsx` (yıl 2024) → `revize_2025.xlsx` (2025) → `revize_2026.xlsx` (2026); her biri bitince sıradakine geçin
 3. **Admin → İl/Cluster Yenile** (revize satırlarına il bilgisini referanstan işler)
-4. **Veri Yükle:** `ornek_veri/gunluk_data/data_2026-12-09/10/11.xlsx` + `cluster_kayip_2026-12-09_11.xlsx`
-5. **AVB Yükle:** `ornek_veri/avb/*.xlsx` (2026 Ocak–Kasım)
-6. **Admin → KPI Excel Yükle:** `ornek_veri/kpi_bolge_BOLGE-1.xlsx`
+4. **Veri Yükle (sadece Cluster Kayıp):** `ornek_veri/cluster_kayip/cluster_kayip_gecmis_2026-11-09_2026-12-08.xlsx` (son 30 günün kayıp geçmişi)
+5. **Veri Yükle:** `ornek_veri/gunluk_data/data_2026-12-09/10/11.xlsx` + `ornek_veri/cluster_kayip/cluster_kayip_2026-12-09/10/11.xlsx`
+6. **AVB Yükle:** `ornek_veri/avb/AVB_RAPORU_2024/2025/2026.xlsx`
+7. **Admin → KPI Excel Yükle:** `ornek_veri/kpi_bolge_BOLGE-1.xlsx`
+
+## Veri modeli notları
+
+- **3G/4G DATA LOST TRAFİK** MB cinsindendir: `saha günlük medyan trafiği × kesinti saati / 24 × saat profili` (sektör kesintisinde ×0,3).
+- **CLUSTER ETKİ %** = sahanın o günkü kaybı / aynı gün aynı cluster'daki TÜM sahaların kaybı × 100 (cluster başına toplam %100). Her gün iş emri açılmamış küçük kayıplar da (arka plan) üretilir; bunlar "yansımayan sahalar" analizine düşer.
+- **Trafik availability (AVB)** = 100 − cluster kaybı / cluster toplam trafiği × 100; hedef-1/2 = yıllık P25/P50.
+- KPI exceli gerçek formattaki gibi karışık sayı biçimleri içerir (`99,973` metin ve noktası düşmüş `99973`); sistem bunları normalize eder.
 
 ## Yapay veri üretimi
 
 ```bash
 cd veri_uretici
-CIKTI=cikti python yapay_veri_uret.py          # revize, günlük data, referans, cluster kayıp
-python ek_veri_uret.py cikti cikti             # aylık AVB raporları + KPI exceli
+CIKTI=cikti python yapay_veri_uret.py     # 2024-2026 revize, günlük data, cluster kayıp, AVB, KPI, referans
 cd ../frontend/src && python ../../veri_uretici/geojson_uret.py   # şematik harita
 ```
-Üreteç; zayıf akülü (kısa backup) ve klima sorunlu senaryo sahaları, fırtına (anomali) günleri, gece yarısını aşan kesintiler ve elenmesi gereken gürültü alarmları içerir. Doğru cevap üretici tarafından bilindiği için algoritmaların doğruluğu ölçülebilir.
+Üreteç (seed sabit, tekrarlanabilir); zayıf akülü (kısa backup) ve klima sorunlu senaryo sahaları, fırtına (anomali) günleri, gece yarısını aşan kesintiler ve elenmesi gereken gürültü alarmları içerir. Doğru cevap üretici tarafından bilindiği için algoritmaların doğruluğu ölçülebilir.
 
 ![Şematik harita](docs/sematik_harita.png)

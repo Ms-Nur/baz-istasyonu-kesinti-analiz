@@ -193,7 +193,7 @@ export default function AksiyonTakip() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B" }}>📈 Aylık Aksiyon Takip</div>
         <div style={{ display: "flex", gap: 6 }}>
-          {["2026", "2025"].map(y => (
+          {["2026", "2025", "2024"].map(y => (
             <button key={y} onClick={() => setAktifYil(y)}
               style={{ padding: "5px 14px", borderRadius: 6, border: "1px solid #E2E8F0",
                 cursor: "pointer", fontSize: 13,
