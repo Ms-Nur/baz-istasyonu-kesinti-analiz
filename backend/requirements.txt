@@ -1,0 +1,11 @@
+fastapi<0.142
+uvicorn[standard]
+pandas
+psycopg2-binary
+bcrypt
+python-jose[cryptography]
+python-multipart
+openpyxl
+Pillow
+matplotlib
+numpy

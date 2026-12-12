@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+# Node / React
+node_modules/
+frontend/build/
+backend/static/
+# Gizli bilgiler - ASLA commit etmeyin
+.env
+.env.*
+!.env.example
+# Çalışma anında üretilen dosyalar
+backend/data/yuklenen_data/
+backend/data/gecici/
+backend/data/_gelen_*
+backend/data/revize/_gelen_*
+backend/data/referans/_gelen_*
+backend/data/revize/*_hazir.xlsx
+backend/data/revize/*_ozel_*.xlsx
+backend/data/revize/revize_cikti*.xlsx
+~$*.xlsx
+.vscode/
+.idea/
