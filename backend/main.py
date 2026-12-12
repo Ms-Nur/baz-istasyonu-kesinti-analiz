@@ -144,7 +144,28 @@ from veritabani import (
 from export_motor import tum_kesintiler_export_et, ozet_format_export_et, avb_export_et, ozet_format_hesapla
 from cluster_kayip_guncelle import cluster_kayip_guncelle, cluster_kayip_tarih_sil, cluster_kayip_komple_temizle
 
-app = FastAPI(title=UYGULAMA_ADI)
+from fastapi.responses import JSONResponse as _JSONResponse
+import math as _math
+
+
+def _json_nan_temizle(v):
+    """NaN/Infinity -> None (JSON standardı NaN kabul etmez; aksi halde yanıt
+    fonksiyon bittikten SONRA 500 Internal Server Error ile düşer)."""
+    if isinstance(v, float):
+        return None if (_math.isnan(v) or _math.isinf(v)) else v
+    if isinstance(v, dict):
+        return {k: _json_nan_temizle(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_json_nan_temizle(x) for x in v]
+    return v
+
+
+class NaNGuvenliJSON(_JSONResponse):
+    def render(self, content) -> bytes:
+        return super().render(_json_nan_temizle(content))
+
+
+app = FastAPI(title=UYGULAMA_ADI, default_response_class=NaNGuvenliJSON)
 
 app.add_middleware(
     CORSMiddleware,
@@ -870,6 +891,15 @@ def _revize_yukle_arka_plan(is_id: str, gecici_yol: str, yil: int):
         _log("revize_yukle_oku bitti")
         sonuc = revize_df_upsert(df, yil_varsayilan=yil)
         _log("upsert bitti")
+        # Yeni yüklenen satırlarda il/ilçe/cluster boş gelebilir (revize dosyasında
+        # il kolonu yok) - referanstan hemen doldurulur; aksi halde o yıl için
+        # İlçe Analizi boş, Akü analizi hatalı dönüyordu ("İl/Cluster Yenile" gerekmez).
+        try:
+            from ilce_guncelle import ilce_guncelle_referanstan
+            ilce_guncelle_referanstan()
+            _log("il/cluster referanstan dolduruldu")
+        except Exception as e:
+            _log(f"il/cluster doldurulamadi: {e}")
         # Yüklenen dosyadaki hafta(lar) tespit edilip silme kapsamı bunlarla
         # sınırlanır: hafta filtreli (ör. sadece W22,W23) bir revize dosyası
         # yüklendiğinde, dosyada bulunmayan DİĞER haftalar "revizede yok" sayılıp
@@ -1387,6 +1417,8 @@ def dashboard_ilce(yil: int = None, token_data = Depends(rol_kontrol("goruntuley
         conn.close()
 
         df['kesinti_sure_saat'] = pd.to_numeric(df['kesinti_sure_saat'], errors='coerce')
+        df['il'] = df['il'].fillna('')
+        df['cluster'] = df['cluster'].fillna('-')
 
         # ilce adini il ile birlesik yap (Merkez karisikligi icin) - revize yuklemesiyle
         # eklenen yeni satirlarda 'il' bos (NULL) gelebilir.
