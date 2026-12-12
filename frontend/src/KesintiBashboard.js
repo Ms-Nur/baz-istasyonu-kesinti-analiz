@@ -302,7 +302,8 @@ export default function KesintiBashboard({ rol }) {
   const [clusterler, setClusterler] = useState([]);
   const [seciliIlce, setSeciliIlce] = useState(null);
   const [ilceDetay, setIlceDetay] = useState(null);
-  const [aktifYil, setAktifYil] = useState(2026);
+  const [aktifYil, setAktifYil] = useState(new Date().getFullYear());
+  const [yilSecenekleri, setYilSecenekleri] = useState([new Date().getFullYear()]);
   const [aktifSekme, setAktifSekme] = useState("genel");
   const [yukleniyor, setYukleniyor] = useState(true);
   const [ilceFiltreIl, setIlceFiltreIl] = useState("TUMU");
@@ -317,7 +318,7 @@ export default function KesintiBashboard({ rol }) {
   const [seciliIller, setSeciliIller] = useState([]);
   const [seciliAyGenel, setSeciliAyGenel] = useState(null);
   const [seciliMudahaleSaha, setSeciliMudahaleSaha] = useState(null);
-  const [clusterYillar, setClusterYillar] = useState([2026]);
+  const [clusterYillar, setClusterYillar] = useState([new Date().getFullYear()]);
   const [clusterYilListesiAcik, setClusterYilListesiAcik] = useState(false);
   const [clusterYillikVeri, setClusterYillikVeri] = useState(null);
   const [ustKategoriCeyrek, setUstKategoriCeyrek] = useState([]); // boş = Tümü; çoklu seçim (örn [1,3] = Q1+Q3)
@@ -401,6 +402,14 @@ export default function KesintiBashboard({ rol }) {
     setYukleniyor(false);
   }, [aktifYil]);
 
+  useEffect(() => {
+    authFetch(`${API}/karsilastirma/yillar`).then(r => r.json()).then(y => {
+      if (!Array.isArray(y) || !y.length) return;
+      const liste = [...new Set([...y, new Date().getFullYear()])].sort((a, b) => b - a);
+      setYilSecenekleri(liste);
+      if (!y.includes(new Date().getFullYear())) { setAktifYil(Math.max(...y)); setClusterYillar([Math.max(...y)]); }
+    }).catch(() => {});
+  }, []);
   useEffect(() => {
     veriYukle();
   }, [veriYukle]);
@@ -712,9 +721,7 @@ const aySecimYapIlce = async (ay) => {
         <select value={aktifYil} onChange={e => setAktifYil(Number(e.target.value))}
           style={{ padding: "5px 14px", borderRadius: 6, border: "1px solid #E2E8F0", cursor: "pointer",
             fontSize: 13, background: "#185FA5", color: "#fff", fontWeight: 600 }}>
-          <option value={2026}>2026</option>
-          <option value={2025}>2025</option>
-          <option value={2024}>2024</option>
+          {yilSecenekleri.map(y => <option key={y} value={y}>{y}</option>)}
         </select>
       </div>
 

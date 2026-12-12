@@ -379,6 +379,18 @@ def _revize_sablon_yolu(yil: int) -> str:
 def _revize_hazir_yolu(yil: int) -> str:
     return f'data/revize/revize_{yil}_hazir.xlsx'
 
+def _revize_yil_tespit(dosya_yolu: str) -> int:
+    """Revize dosyasının yılını 'Tüm Kesintiler' sheetindeki Tarih kolonundan bulur
+    (en çok geçen yıl). Okunamazsa içinde bulunulan yıl döner."""
+    try:
+        t = pd.read_excel(dosya_yolu, sheet_name='Tüm Kesintiler', usecols=['Tarih'])['Tarih']
+        tarih = pd.to_datetime(t, errors='coerce', dayfirst=True).dropna()
+        if len(tarih):
+            return int(tarih.dt.year.mode().iloc[0])
+    except Exception as e:
+        print(f"[revize-yukle] yil tespit edilemedi: {e}")
+    return _guncel_yil()
+
 def _db_yillari():
     conn = baglanti_olustur()
     try:
@@ -886,7 +898,7 @@ def _revize_yukle_arka_plan(is_id: str, gecici_yol: str, yil: int):
         wb_hazir.save(hazir)
         wb_hazir.close()
         _log("hazir kaydedildi")
-        _revize_yukle_durum_yaz(is_id, "tamamlandi", sonuc={"basarili": True, **sonuc, "silinen": silinen})
+        _revize_yukle_durum_yaz(is_id, "tamamlandi", sonuc={"basarili": True, **sonuc, "silinen": silinen, "yil": yil})
         _log("TAMAMLANDI")
     except Exception as e:
         _revize_yukle_durum_yaz(is_id, "hata", hata=str(e))
@@ -897,10 +909,15 @@ def _revize_yukle_arka_plan(is_id: str, gecici_yol: str, yil: int):
 @app.post("/revize-yukle")
 def revize_yukle(background_tasks: BackgroundTasks, revize_dosya: UploadFile = File(...),
                   yil: int = Form(None), token_data = Depends(rol_kontrol("admin"))):
-    yil = yil if yil is not None else _guncel_yil()
     gecici_yol = f"data/revize/_gelen_{revize_dosya.filename}"
     with open(gecici_yol, "wb") as f:
         shutil.copyfileobj(revize_dosya.file, f)
+    # Yıl seçilmediyse (Otomatik) dosyadaki Tarih kolonundan bulunur.
+    if not yil:
+        yil = _revize_yil_tespit(gecici_yol)
+    # Yeni yıl (ör. 2027) için şablon yoksa yüklenen dosya şablon olarak kullanılır.
+    if not os.path.exists(_revize_sablon_yolu(yil)):
+        shutil.copy2(gecici_yol, _revize_sablon_yolu(yil))
     is_id = str(uuid.uuid4())
     print(f"[revize-yukle] POST basladi is_id={is_id} yil={yil}")
     try:
@@ -911,7 +928,7 @@ def revize_yukle(background_tasks: BackgroundTasks, revize_dosya: UploadFile = F
         return {"basarili": False, "hata": f"is_id yazilamadi: {e}"}
     background_tasks.add_task(_revize_yukle_arka_plan, is_id, gecici_yol, yil)
     print(f"[revize-yukle] POST tamamlandi is_id={is_id}")
-    return {"basarili": True, "is_id": is_id, "durum": "devam_ediyor"}
+    return {"basarili": True, "is_id": is_id, "durum": "devam_ediyor", "yil": yil}
 
 @app.get("/revize-yukle-durum/{is_id}")
 def revize_yukle_durum(is_id: str, token_data = Depends(rol_kontrol("admin"))):

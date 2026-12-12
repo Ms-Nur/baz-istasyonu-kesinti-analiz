@@ -62,7 +62,7 @@ function App() {
       setAvbBolgePngIndiriliyor(false);
     }
   };
-  const [indirilecekYil, setIndirilecekYil] = useState("2026");
+  const [indirilecekYil, setIndirilecekYil] = useState(String(new Date().getFullYear()));
   const [aramaAcik, setAramaAcik] = useState(false);
   const [aramaSiteId, setAramaSiteId] = useState("");
   const [aramaWeekler, setAramaWeekler] = useState("");
@@ -85,7 +85,7 @@ function App() {
   const [revizeYuklemeDurum, setRevizeYuklemeDurum] = useState(null);
   const [kesintiDetayAcik, setKesintiDetayAcik] = useState(false);
   const [sahaDetayAcik, setSahaDetayAcik] = useState(false);
-  const [revizeYuklemeYil, setRevizeYuklemeYil] = useState("2026");
+  const [revizeYuklemeYil, setRevizeYuklemeYil] = useState("");
   const [secilenReasonlar, setSecilenReasonlar] = useState([]);
   const [reasonAylikMap, setReasonAylikMap] = useState({});
   const [reasonPngIndiriliyor, setReasonPngIndiriliyor] = useState(false);
@@ -93,6 +93,9 @@ function App() {
   const [avbBolgeTarih, setAvbBolgeTarih] = useState("");
   const [avbBolgeTarihler, setAvbBolgeTarihler] = useState([]);
   const [mevcutYillar, setMevcutYillar] = useState([]);
+  // DB'deki yıllar + içinde bulunulan yıl (yeni yıl revizesi yüklenince otomatik eklenir)
+  const yilSecenekleri = [...new Set([...mevcutYillar.map(String), String(new Date().getFullYear())])]
+    .sort((a, b) => b - a);
   const [secilenYillar, setSecilenYillar] = useState([]);
   const [yilListesiAcik, setYilListesiAcik] = useState(false);
   const AYLAR_SIRALI = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
@@ -181,6 +184,7 @@ function App() {
       const res = await authFetch(`${API}/karsilastirma/yillar`);
       const yillar = await res.json();
       setMevcutYillar(yillar);
+      if (Array.isArray(yillar) && yillar.length) setIndirilecekYil(String(Math.max(...yillar)));
       const varsayilan = yillar.slice(-2);
       setSecilenYillar(varsayilan);
       karsilastirmaGetir(varsayilan);
@@ -281,7 +285,7 @@ function App() {
     try {
       const form = new FormData();
       form.append("revize_dosya", revizeYuklemeFile);
-      form.append("yil", revizeYuklemeYil);
+      if (revizeYuklemeYil) form.append("yil", revizeYuklemeYil);
       const res = await authFetch(`${DIRECT_API}/revize-yukle`, { method: "POST", body: form });
       const baslatma = await res.json();
       if (!baslatma.basarili) {
@@ -289,7 +293,7 @@ function App() {
       } else {
         const sonuc = await revizeYuklemeDurumBekle(baslatma.is_id);
         setRevizeYuklemeDurum(sonuc);
-        if (sonuc.basarili) { istatistikGetir(); karsilastirmaGetir(); }
+        if (sonuc.basarili) { istatistikGetir(); yillarGetir(); }
       }
     } catch (e) {
       setRevizeYuklemeDurum({ basarili: false, hata: e.message });
@@ -737,9 +741,7 @@ function App() {
                   <div style={{ fontSize: 12, color: "#64748B", marginBottom: 6 }}>Yıl</div>
                   <select value={indirilecekYil} onChange={e => setIndirilecekYil(e.target.value)}
                     style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
-                    <option value="2026">2026</option>
-                    <option value="2025">2025</option>
-                    <option value="2024">2024</option>
+                    {yilSecenekleri.map(y => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
                 <button onClick={revizeIndir} disabled={indiriliyor}
@@ -755,9 +757,9 @@ function App() {
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <select value={revizeYuklemeYil} onChange={e => setRevizeYuklemeYil(e.target.value)}
                 style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
-                <option value="2026">2026</option>
-                <option value="2025">2025</option>
-                <option value="2024">2024</option>
+                <option value="">Otomatik (dosyadaki Tarih)</option>
+                {[...new Set([...yilSecenekleri, Math.max(new Date().getFullYear(), ...yilSecenekleri.map(Number)) + 1])]
+                  .sort((a, b) => b - a).map(y => <option key={y} value={y}>{y}</option>)}
               </select>
               <input type="file" accept=".xlsx" onChange={e => setRevizeYuklemeFile(e.target.files[0])} />
               <button onClick={revizeYukle} disabled={revizeYukleniyor}
@@ -768,7 +770,7 @@ function App() {
             {revizeYuklemeDurum && (
               <div style={{ marginTop: 8, fontSize: 12, color: revizeYuklemeDurum.basarili ? "#16A34A" : "#DC2626" }}>
                 {revizeYuklemeDurum.basarili
-                  ? `Eklenen: ${revizeYuklemeDurum.eklenen}, Güncellenen: ${revizeYuklemeDurum.guncellenen}`
+                  ? `${revizeYuklemeDurum.yil ? revizeYuklemeDurum.yil + " — " : ""}Eklenen: ${revizeYuklemeDurum.eklenen}, Güncellenen: ${revizeYuklemeDurum.guncellenen}`
                   : `Hata: ${revizeYuklemeDurum.hata}`}
               </div>
             )}
@@ -816,9 +818,7 @@ function App() {
                     <select value={aramaYil} onChange={e => setAramaYil(e.target.value)}
                       style={{ padding: "7px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
                       <option value="">Tümü</option>
-                      <option value="2026">2026</option>
-                      <option value="2025">2025</option>
-                      <option value="2024">2024</option>
+                      {yilSecenekleri.map(y => <option key={y} value={y}>{y}</option>)}
                     </select>
                   </div>
                   <button onClick={async () => {

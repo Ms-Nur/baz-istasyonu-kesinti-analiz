@@ -16,7 +16,8 @@ const PALET_SICAKLIK = ["#EF9F27", "#E24B4A", "#D85A30", "#B45309", "#DC2626", "
 export default function AksiyonTakip() {
   const [veriler, setVeriler] = useState(null);
   const [yukleniyor, setYukleniyor] = useState(true);
-  const [aktifYil, setAktifYil] = useState("2026");
+  const [aktifYil, setAktifYil] = useState(String(new Date().getFullYear()));
+  const [yilSecenekleri, setYilSecenekleri] = useState([String(new Date().getFullYear())]);
   const [seciliAku, setSeciliAku] = useState(new Set());
   const [seciliSicaklik, setSeciliSicaklik] = useState(new Set());
   const [aylikDagilimPngIndiriliyor, setAylikDagilimPngIndiriliyor] = useState(false);
@@ -46,6 +47,13 @@ export default function AksiyonTakip() {
     }
   };
 
+  useEffect(() => {
+    authFetch(`${API}/karsilastirma/yillar`).then(r => r.json()).then(y => {
+      if (!Array.isArray(y) || !y.length) return;
+      setYilSecenekleri([...new Set([...y.map(String), String(new Date().getFullYear())])].sort((a, b) => b - a));
+      if (!y.includes(new Date().getFullYear())) setAktifYil(String(Math.max(...y)));
+    }).catch(() => {});
+  }, []);
   useEffect(() => {
     veriYukle();
   }, []);
@@ -193,7 +201,7 @@ export default function AksiyonTakip() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B" }}>📈 Aylık Aksiyon Takip</div>
         <div style={{ display: "flex", gap: 6 }}>
-          {["2026", "2025", "2024"].map(y => (
+          {yilSecenekleri.map(y => (
             <button key={y} onClick={() => setAktifYil(y)}
               style={{ padding: "5px 14px", borderRadius: 6, border: "1px solid #E2E8F0",
                 cursor: "pointer", fontSize: 13,
