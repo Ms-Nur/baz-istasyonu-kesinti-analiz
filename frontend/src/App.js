@@ -34,6 +34,7 @@ function App() {
   const [avbBolge, setAvbBolge] = useState(null);
   const [avbCeyrekVeri, setAvbCeyrekVeri] = useState(null);
   const [avbCeyrek, setAvbCeyrek] = useState("");
+  const [avbYil, setAvbYil] = useState(""); // "" = en güncel yıl
   const [acikBolgeler, setAcikBolgeler] = useState([]);
   const [avbNetwork, setAvbNetwork] = useState("2G-3G");
   const [avbBolgePngIndiriliyor, setAvbBolgePngIndiriliyor] = useState(false);
@@ -97,6 +98,11 @@ function App() {
   // DB'deki yıllar + içinde bulunulan yıl (yeni yıl revizesi yüklenince otomatik eklenir)
   const yilSecenekleri = [...new Set([...mevcutYillar.map(String), String(new Date().getFullYear())])]
     .sort((a, b) => b - a);
+  // AVB Dashboard yıl filtresi: rapor tarihlerindeki (dd-mm-yyyy) yıllar
+  const avbYillari = Array.isArray(avbTrend)
+    ? [...new Set(avbTrend.map(r => String(r.rapor_tarihi).slice(-4)).filter(y => /^\d{4}$/.test(y)))].sort((a, b) => b - a)
+    : [];
+  const aktifAvbYil = avbYil || avbYillari[0] || String(new Date().getFullYear());
   // Veri & İndirme kartları: yüklenen revizelerin TÜM yılları (yeniden eskiye).
   // Ok işareti bir önceki yıla göre: ▲ kırmızı = arttı, ▼ yeşil = azaldı.
   const kartYillari = Object.keys(karsilastirmaTum || {}).filter(y => /^\d{4}$/.test(y)).sort((a, b) => b - a);
@@ -1215,6 +1221,14 @@ function App() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                 <div style={{ fontWeight: 500, color: "#374151" }}>📡 AVB Dashboard</div>
                 <div style={{ display: "flex", gap: 8 }}>
+                  <select value={aktifAvbYil} onChange={e => {
+                      const y = e.target.value; setAvbYil(y); setAvbCeyrek("");
+                      const son = avbBolgeTarihler.filter(t => String(t).slice(-4) === y)[0] || "";
+                      setAvbBolgeTarih(son); avbBolgeGetir(son);
+                    }}
+                    style={{ padding: "4px 10px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
+                    {avbYillari.map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
                   {["2G-3G", "LTE"].map(n => (
                     <button key={n} onClick={() => setAvbNetwork(n)}
                       style={{ padding: "4px 12px", borderRadius: 6, border: "1px solid #E2E8F0", cursor: "pointer", fontSize: 12,
@@ -1227,12 +1241,12 @@ function App() {
 
               <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px", marginBottom: 16 }}>
                 <div style={{ fontSize: 13, fontWeight: 500, color: "#374151", marginBottom: 12 }}>
-                  Cluster Aylık Puan Trendi ({avbNetwork})
+                  Cluster Aylık Puan Trendi ({avbNetwork} · {aktifAvbYil})
                 </div>
                 {!Array.isArray(avbTrend) ? (
                   <div style={{ color: "#9B1C1C", fontSize: 13 }}>Hata: {avbTrend?.hata || "veri alınamadı"}</div>
                 ) : (() => {
-                  const filtered = avbTrend.filter(r => r.network === avbNetwork);
+                  const filtered = avbTrend.filter(r => r.network === avbNetwork && String(r.rapor_tarihi).slice(-4) === aktifAvbYil);
                   const clusters = [...new Set(filtered.map(r => r.cluster))].sort();
                   const tarihler = [...new Set(filtered.map(r => r.rapor_tarihi))].sort((a, b) => {
                     const parse = d => new Date(d.split('-').reverse().join('-'));
@@ -1300,7 +1314,7 @@ function App() {
                   <select value={avbBolgeTarih} onChange={e => { setAvbBolgeTarih(e.target.value); avbBolgeGetir(e.target.value); }}
                     style={{ padding: "4px 10px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
                     <option value="">Son Rapor</option>
-                    {avbBolgeTarihler.map(t => <option key={t} value={t}>{tarihEtiket(t)}</option>)}
+                    {avbBolgeTarihler.filter(t => String(t).slice(-4) === aktifAvbYil).map(t => <option key={t} value={t}>{tarihEtiket(t)}</option>)}
                   </select>
                 </div>
                 {(() => {
@@ -1338,13 +1352,13 @@ function App() {
                     <select value={avbCeyrek} onChange={e => setAvbCeyrek(e.target.value)}
                       style={{ padding: "4px 10px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
                       <option value="">Son Çeyrek</option>
-                      {[...new Set(avbCeyrekVeri.map(r => `${r.yil}-${r.ceyrek}`))].sort().reverse().map(cy => (
+                      {[...new Set(avbCeyrekVeri.filter(r => String(r.yil) === aktifAvbYil).map(r => `${r.yil}-${r.ceyrek}`))].sort().reverse().map(cy => (
                         <option key={cy} value={cy}>{cy.split('-')[1]} {cy.split('-')[0]}</option>
                       ))}
                     </select>
                   </div>
                   {(() => {
-                    const tumAnahtarlar = [...new Set(avbCeyrekVeri.map(r => `${r.yil}-${r.ceyrek}`))].sort();
+                    const tumAnahtarlar = [...new Set(avbCeyrekVeri.filter(r => String(r.yil) === aktifAvbYil).map(r => `${r.yil}-${r.ceyrek}`))].sort();
                     const secilenAnahtar = avbCeyrek || tumAnahtarlar[tumAnahtarlar.length - 1];
                     const filtered = avbCeyrekVeri.filter(r => r.network === avbNetwork && `${r.yil}-${r.ceyrek}` === secilenAnahtar);
                     if (!filtered.length) return <div style={{ color: "#94A3B8", fontSize: 12 }}>Bu çeyrek için veri yok.</div>;

@@ -3630,8 +3630,27 @@ async def kpi_excel_yukle(kpi_dosya: UploadFile = File(...), bolge: str = Form(B
                 simdi
             ))
         yillar_bu_yukleme = sorted({int(t[:4]) for t in gunluk_kayitlar.keys()})
+        # Yıllık referans: Y yılının referansı = (Y-1) yılı gerçekleşmelerinin medyanı
+        # (2024 -> 2025 referansı, 2025 -> 2026 referansı). Önceki yıl verisi yoksa
+        # (ilk yıl) excel'deki 'Referans' kolonu kullanılır.
+        REF_KOLON = {'2g3g': 'kpi_2g3g', 'lte': 'kpi_lte', 'drop_2g3g': 'drop_2g3g', 'drop_erab': 'drop_erab'}
+
+        def _onceki_yil_medyan(metrik_key, yil_bu):
+            kolon = REF_KOLON.get(metrik_key)
+            if not kolon:
+                return None
+            c.execute(f"SELECT {kolon} AS v FROM kpi_trafik WHERE bolge=? AND yil=? AND {kolon} IS NOT NULL",
+                      (bolge, yil_bu - 1))
+            degerler = sorted(float(r['v']) for r in c.fetchall() if r['v'] is not None)
+            if not degerler:
+                return None
+            n = len(degerler)
+            return round((degerler[n // 2] if n % 2 else (degerler[n // 2 - 1] + degerler[n // 2]) / 2), 3)
+
         for yil_bu in yillar_bu_yukleme:
             for metrik_key, deger in referanslar.items():
+                onceki = _onceki_yil_medyan(metrik_key, yil_bu)
+                deger = dict(deger, referans=onceki if onceki is not None else deger.get('referans'))
                 c.execute("""
                     INSERT INTO kpi_referans (bolge, metrik, yil, referans_deger, ytd_deger, guncelleme_tarihi)
                     VALUES (?,?,?,?,?,?)

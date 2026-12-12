@@ -745,10 +745,8 @@ def cluster_kayip_yaz(yol, gunler, rnd):
     wb = Workbook(); wb.remove(wb.active)
     w3 = wb.create_sheet('2G3G'); w4 = wb.create_sheet('LTE')
     w3.append(['TARIH', 'CPSUBREGION', 'IL', 'ILCE', 'NT', 'CLUSTER', 'SITEID', 'DATA_LOST_TRAFFIC', 'CLUSTER_ETKI_%'])
-    w4.append(['TARIH', 'CPSUBREGION', 'IL', 'ILCE', 'NT', 'CLUSTER', 'SITEID', 'COUNT_CELL', 'VOICE_LOST_TRAFFIC',
-               'MEDIAN_VOICE_TRAFF_ERL', 'VOICE_TRAFFIC_AVAILABILITY', 'DATA_LOST_TRAFFIC', 'MEDIAN_DATA_TRAFFIC_MB',
-               'DATA_TRAFFIC_AVAILABILITY', 'TRAFFIC_AVAILABILITY', 'CLUSTER_ETKI_%', 'REGION_ETKI_%', 'SON 30 GUN TEKRAR'])
-    baslik_bas(w3, 9); baslik_bas(w4, 18)
+    w4.append(['TARIH', 'CPSUBREGION', 'IL', 'ILCE', 'NT', 'CLUSTER', 'SITEID', 'DATA_LOST_TRAFFIC', 'CLUSTER_ETKI_%'])
+    baslik_bas(w3, 9); baslik_bas(w4, 9)
     tekrar = defaultdict(int)
     for g in gunler:
         bolge_top = sum(CL_TOPLAM.get((g, c, '4G'), 0) for c in AVB_CLUSTERLAR)
@@ -762,9 +760,10 @@ def cluster_kayip_yaz(yol, gunler, rnd):
             ses = round(s['ses'] * rnd.uniform(0.9, 1.1), 4)
             vlost = round(ses * (100 - dta) / 100, 4)
             vta = round(100 - vlost / (ses + vlost) * 100, 4) if vlost else 100
-            w4.append([ts, BOLGE, s['il'], s['ilce'], 'LTE', s['avb'], s['sid'], s['hucre'], vlost, ses, vta, round(l4, 4),
-                       med, dta, round((dta + vta) / 2, 3), ETKI_YUZDE.get((g, s['sid'], '4G'), 0.0),
-                       round(l4 / bolge_top * 100, 1) if bolge_top else 0, tekrar[s['sid']]])
+            # LTE sheeti 2G3G ile aynı kolonlarda (sade). Yukarıdaki med/ses rnd çağrıları,
+            # sonraki dosyaların (KPI vb.) rastgele dizisi değişmesin diye korunuyor.
+            w4.append([ts, BOLGE, s['il'], s['ilce'], 'LTE', s['avb'], s['sid'], round(l4, 4),
+                       ETKI_YUZDE.get((g, s['sid'], '4G'), 0.0)])
     for ws in (w3, w4):
         for row in ws.iter_rows(min_row=2, max_col=1):
             row[0].number_format = 'yyyy-mm-dd'
