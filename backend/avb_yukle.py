@@ -57,6 +57,10 @@ def avb_dosya_yukle(dosya_yolu: str) -> dict:
     try:
         df_ham = pd.read_excel(dosya_yolu, sheet_name='Ham_Data')
         df_ham.columns = [str(k).strip() for k in df_ham.columns]
+        # Tüm satırlar önce listeye alınır, sonra tek executemany (paketli) ile
+        # yazılır. Satır satır INSERT uzak DB'de yıllık dosyada (~19 bin satır)
+        # Cloud Run istek süresini aşıp "upstream request timeout" veriyordu.
+        satirlar = {}
         for _, r in df_ham.iterrows():
             try:
                 tarih = str(r.get('TARİH'))[:10]
@@ -64,25 +68,29 @@ def avb_dosya_yukle(dosya_yolu: str) -> dict:
                 bolge = str(r.get('BOLGE', '')).strip()
                 cluster = str(r.get('Cluster', '')).strip()
                 network = str(r.get('NETWORK', '')).strip()
-                c.execute("""
-                    INSERT INTO avb_ham
-                    (tarih, ay, bolge, cluster, network, traffic_avb, hedef_1, hedef_2,
-                     gunluk_kazanilan_puan, yukleme_tarihi)
-                    VALUES (?,?,?,?,?,?,?,?,?,?)
-                    ON CONFLICT(tarih, cluster, network) DO UPDATE SET
-                        ay=excluded.ay, bolge=excluded.bolge,
-                        traffic_avb=excluded.traffic_avb, hedef_1=excluded.hedef_1,
-                        hedef_2=excluded.hedef_2, gunluk_kazanilan_puan=excluded.gunluk_kazanilan_puan,
-                        yukleme_tarihi=excluded.yukleme_tarihi
-                """, (
+                def _f(v):
+                    return None if pd.isna(v) else float(v)
+                satirlar[(tarih, cluster, network)] = (
                     tarih, ay, bolge, cluster, network,
-                    r.get('TRAFFIC_AVB'), r.get('HEDEF_1'), r.get('HEDEF_2'),
-                    r.get('GUNLUK_KAZANILAN_PUAN'), simdi
-                ))
-                ham_eklenen += 1
+                    _f(r.get('TRAFFIC_AVB')), _f(r.get('HEDEF_1')), _f(r.get('HEDEF_2')),
+                    _f(r.get('GUNLUK_KAZANILAN_PUAN')), simdi
+                )
             except Exception as e:
                 print(f"   Ham_Data satır hatası: {e}")
                 ham_atlanan += 1
+        if satirlar:
+            c.executemany("""
+                INSERT INTO avb_ham
+                (tarih, ay, bolge, cluster, network, traffic_avb, hedef_1, hedef_2,
+                 gunluk_kazanilan_puan, yukleme_tarihi)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(tarih, cluster, network) DO UPDATE SET
+                    ay=excluded.ay, bolge=excluded.bolge,
+                    traffic_avb=excluded.traffic_avb, hedef_1=excluded.hedef_1,
+                    hedef_2=excluded.hedef_2, gunluk_kazanilan_puan=excluded.gunluk_kazanilan_puan,
+                    yukleme_tarihi=excluded.yukleme_tarihi
+            """, list(satirlar.values()))
+            ham_eklenen += len(satirlar)
     except Exception as e:
         print(f"Ham_Data sheeti okunamadı: {e}")
 

@@ -36,7 +36,9 @@ class _UyumluImlec:
         return self._c.execute(self._donustur(sorgu), parametreler)
 
     def executemany(self, sorgu, parametre_listesi):
-        return self._c.executemany(self._donustur(sorgu), parametre_listesi)
+        # execute_batch: satırları 1000'lik paketlerle gönderir. Uzak DB'de (Supabase)
+        # satır başına ayrı gidiş-dönüş yapan executemany'ye göre çok daha hızlıdır.
+        return psycopg2.extras.execute_batch(self._c, self._donustur(sorgu), list(parametre_listesi), page_size=1000)
 
     def __getattr__(self, ad):
         return getattr(self._c, ad)

@@ -93,9 +93,32 @@ function App() {
   const [avbBolgeTarih, setAvbBolgeTarih] = useState("");
   const [avbBolgeTarihler, setAvbBolgeTarihler] = useState([]);
   const [mevcutYillar, setMevcutYillar] = useState([]);
+  const [karsilastirmaTum, setKarsilastirmaTum] = useState(null); // tüm yıllar (Veri & İndirme kartları)
   // DB'deki yıllar + içinde bulunulan yıl (yeni yıl revizesi yüklenince otomatik eklenir)
   const yilSecenekleri = [...new Set([...mevcutYillar.map(String), String(new Date().getFullYear())])]
     .sort((a, b) => b - a);
+  // Veri & İndirme kartları: yüklenen revizelerin TÜM yılları (yeniden eskiye).
+  // Ok işareti bir önceki yıla göre: ▲ kırmızı = arttı, ▼ yeşil = azaldı.
+  const kartYillari = Object.keys(karsilastirmaTum || {}).filter(y => /^\d{4}$/.test(y)).sort((a, b) => b - a);
+  const yilDetayKutusu = (alan, etiket) => (
+    <div style={{ display: "flex", gap: 16, border: "1px dashed #185FA5", borderRadius: 8, padding: "12px 16px" }}>
+      {kartYillari.map((y, i) => {
+        const deger = karsilastirmaTum[y]?.[alan] || 0;
+        const onceki = kartYillari[i + 1] ? (karsilastirmaTum[kartYillari[i + 1]]?.[alan] || 0) : null;
+        return (
+          <div key={y} style={{ textAlign: "center" }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: "#64748B" }}>{y} {etiket}</div>
+            <div style={{ fontSize: 18, fontWeight: 700 }}>
+              {deger.toLocaleString("tr-TR")}{" "}
+              {onceki !== null && (
+                <span style={{ color: deger <= onceki ? "#2E6B0E" : "#9B1C1C" }}>{deger <= onceki ? "▼" : "▲"}</span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
   const [secilenYillar, setSecilenYillar] = useState([]);
   const [yilListesiAcik, setYilListesiAcik] = useState(false);
   const AYLAR_SIRALI = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
@@ -184,6 +207,10 @@ function App() {
       const res = await authFetch(`${API}/karsilastirma/yillar`);
       const yillar = await res.json();
       setMevcutYillar(yillar);
+      if (Array.isArray(yillar) && yillar.length) {
+        authFetch(`${API}/karsilastirma?yillar=${yillar.join(',')}`).then(r => r.json())
+          .then(setKarsilastirmaTum).catch(() => {});
+      }
       if (Array.isArray(yillar) && yillar.length) setIndirilecekYil(String(Math.max(...yillar)));
       const varsayilan = yillar.slice(-2);
       setSecilenYillar(varsayilan);
@@ -586,7 +613,7 @@ function App() {
                     textAlign: "center", cursor: "pointer" }}>
                   <div style={{ fontSize: 16, letterSpacing: "0.05em" }}>TOPLAM KESİNTİ</div>
                   <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>
-                    {((karsilastirma?.["2026"]?.toplam_kesinti || 0) + (karsilastirma?.["2025"]?.toplam_kesinti || 0)).toLocaleString("tr-TR")}
+                    {kartYillari.reduce((t, y) => t + (karsilastirmaTum?.[y]?.toplam_kesinti || 0), 0).toLocaleString("tr-TR")}
                   </div>
                 </div>
                 <div onClick={() => setSahaDetayAcik(!sahaDetayAcik)}
@@ -607,52 +634,10 @@ function App() {
 
               <div style={{ display: "flex", gap: 16 }}>
                 <div style={{ flex: 1, display: "flex", justifyContent: "center" }}>
-                  {kesintiDetayAcik && karsilastirma["2026"] && karsilastirma["2025"] && (
-                    <div style={{ display: "flex", gap: 16, border: "1px dashed #185FA5", borderRadius: 8, padding: "12px 16px" }}>
-                      <div style={{ textAlign: "center" }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: "#64748B" }}>2026 Kesinti</div>
-                        <div style={{ fontSize: 18, fontWeight: 700 }}>
-                          {karsilastirma["2026"].toplam_kesinti.toLocaleString("tr-TR")}{" "}
-                          <span style={{ color: karsilastirma["2026"].toplam_kesinti <= karsilastirma["2025"].toplam_kesinti ? "#2E6B0E" : "#9B1C1C" }}>
-                            {karsilastirma["2026"].toplam_kesinti <= karsilastirma["2025"].toplam_kesinti ? "▼" : "▲"}
-                          </span>
-                        </div>
-                      </div>
-                      <div style={{ textAlign: "center" }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: "#64748B" }}>2025 Kesinti</div>
-                        <div style={{ fontSize: 18, fontWeight: 700 }}>
-                          {karsilastirma["2025"].toplam_kesinti.toLocaleString("tr-TR")}{" "}
-                          <span style={{ color: karsilastirma["2025"].toplam_kesinti >= karsilastirma["2026"].toplam_kesinti ? "#9B1C1C" : "#2E6B0E" }}>
-                            {karsilastirma["2025"].toplam_kesinti >= karsilastirma["2026"].toplam_kesinti ? "▲" : "▼"}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  {kesintiDetayAcik && kartYillari.length > 0 && yilDetayKutusu("toplam_kesinti", "Kesinti")}
                 </div>
                 <div style={{ flex: 1, display: "flex", justifyContent: "center" }}>
-                  {sahaDetayAcik && karsilastirma["2026"] && karsilastirma["2025"] && (
-                    <div style={{ display: "flex", gap: 16, border: "1px dashed #185FA5", borderRadius: 8, padding: "12px 16px" }}>
-                      <div style={{ textAlign: "center" }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: "#64748B" }}>2026 Saha Sayısı</div>
-                        <div style={{ fontSize: 18, fontWeight: 700 }}>
-                          {karsilastirma["2026"].tekil_saha.toLocaleString("tr-TR")}{" "}
-                          <span style={{ color: karsilastirma["2026"].tekil_saha <= karsilastirma["2025"].tekil_saha ? "#2E6B0E" : "#9B1C1C" }}>
-                            {karsilastirma["2026"].tekil_saha <= karsilastirma["2025"].tekil_saha ? "▼" : "▲"}
-                          </span>
-                        </div>
-                      </div>
-                      <div style={{ textAlign: "center" }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: "#64748B" }}>2025 Saha Sayısı</div>
-                        <div style={{ fontSize: 18, fontWeight: 700 }}>
-                          {karsilastirma["2025"].tekil_saha.toLocaleString("tr-TR")}{" "}
-                          <span style={{ color: karsilastirma["2025"].tekil_saha >= karsilastirma["2026"].tekil_saha ? "#9B1C1C" : "#2E6B0E" }}>
-                            {karsilastirma["2025"].tekil_saha >= karsilastirma["2026"].tekil_saha ? "▲" : "▼"}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  {sahaDetayAcik && kartYillari.length > 0 && yilDetayKutusu("tekil_saha", "Saha Sayısı")}
                 </div>
                 <div style={{ flex: 1 }} />
                 <div style={{ flex: 1 }} />
@@ -1093,21 +1078,20 @@ function App() {
                         style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px",
                           ...(sonTekMi ? { gridColumn: "1 / -1", justifySelf: "center", width: "50%" } : {}) }}>
                         <div style={{ fontSize: 14, fontWeight: 600, color: "#185FA5", marginBottom: 12 }}>
-                          {reason} — Aylık Kırılım (2025 vs 2026)
+                          {reason} — Aylık Kırılım ({reasonAylik ? Object.keys(reasonAylik).sort().join(" vs ") : ""})
                         </div>
                         {!reasonAylik ? (
                           <div style={{ color: "#94A3B8", fontSize: 12 }}>Yükleniyor...</div>
                         ) : (
                           <>
                             <div style={{ display: "flex", gap: 16, marginBottom: 12 }}>
-                              <span style={{ fontSize: 11, display: "flex", alignItems: "center", gap: 4 }}>
-                                <span style={{ width: 10, height: 10, borderRadius: 2, background: "#047a22", display: "inline-block" }}></span>
-                                2025
-                              </span>
-                              <span style={{ fontSize: 11, display: "flex", alignItems: "center", gap: 4 }}>
-                                <span style={{ width: 10, height: 10, borderRadius: 2, background: "#185FA5", display: "inline-block" }}></span>
-                                2026
-                              </span>
+                              {Object.keys(reasonAylik).sort((a, b) => a - b).map((y, si) => (
+                                <span key={y} style={{ fontSize: 11, display: "flex", alignItems: "center", gap: 4 }}>
+                                  <span style={{ width: 10, height: 10, borderRadius: 2, display: "inline-block",
+                                    background: ({ "2025": "#047a22", "2026": "#185FA5" })[y] || YIL_RENK[si % YIL_RENK.length] }}></span>
+                                  {y}
+                                </span>
+                              ))}
                             </div>
                             {(() => {
                               const yillar = Object.keys(reasonAylik).sort((a,b)=>a-b);
