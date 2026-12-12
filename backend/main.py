@@ -4352,7 +4352,7 @@ def aku_genel_backup_excel_indir(token_data = Depends(rol_kontrol("goruntuleyen"
         wb = Workbook()
         ws = wb.active
         ws.title = "Genel Saha Backup Durumları"
-        basliklar = ["Site ID", "İl", "İlçe", "Saha Tipi", "Jen Bağlama Durumu", "Jen Bağlanır mı?", "Backup", "Ort. Backup (sa)"]
+        basliklar = ["Site ID", "İl", "İlçe", "Saha Tipi", "Jen Bağlama Durumu", "Jen Bağlanır mı?", "Backup", "Ort. Backup (sa) (Revize)"]
         baslik_fill = PatternFill('solid', fgColor='FF185FA5')
         baslik_font = Font(color='FFFFFFFF', bold=True)
         for col, b in enumerate(basliklar, 1):

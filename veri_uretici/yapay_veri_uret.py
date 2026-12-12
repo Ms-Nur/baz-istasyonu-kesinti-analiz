@@ -76,6 +76,15 @@ ZAYIF_AKU = random.sample([s for s in SAHALAR if s['aku_tip']], 6)
 SICAK = random.sample([s for s in SAHALAR if s not in ZAYIF_AKU], 5)
 for s in ZAYIF_AKU:
     s['backup_ref'] = '<1 saat'
+# Referans BACKUP kategorileri, Akü Takip "Saha Durumu Özeti" kovalarıyla aynı yazımda
+# (0 Saat, 0-1 saat, 1-2 Saat, 2-3 saat, 3-4 saat, 4-5 saat). Ayrı RNG -> diğer veriler değişmez.
+_bk = random.Random(77)
+_BACKUP_KOVA = {'<1 saat': lambda: _bk.choices(['0 Saat', '0-1 saat'], weights=[1, 3])[0],
+                '1-2 saat': lambda: '1-2 Saat',
+                '2-4 saat': lambda: _bk.choice(['2-3 saat', '3-4 saat']),
+                '4+ saat': lambda: '4-5 saat'}
+for s in SAHALAR:
+    s['backup_ref'] = _BACKUP_KOVA[s['backup_ref']]()
 
 # ------------------------------------------------------------------ taksonomi (Etki Analiz Kodları)
 # BÖLGE KÖK SEBEP -> (Etki Analiz Kodu, Alt Dal Kırılım, Üst kırılım)

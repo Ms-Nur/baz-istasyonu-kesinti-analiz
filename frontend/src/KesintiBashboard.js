@@ -413,6 +413,12 @@ export default function KesintiBashboard({ rol }) {
   useEffect(() => {
     veriYukle();
   }, [veriYukle]);
+  // Yıl değişince/ilk açılışta seçili il filtresinin (varsayılan Tümü) özeti
+  // otomatik yüklenir; aksi halde "Tümü" seçili görünüp sağ panel boş kalıyordu.
+  useEffect(() => {
+    if (!yukleniyor && ilceFiltreIl) ilSecimYap(ilceFiltreIl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aktifYil, yukleniyor]);
 
   useEffect(() => {
     if (aktifSekme !== "cluster") return;

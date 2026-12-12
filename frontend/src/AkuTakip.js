@@ -239,7 +239,7 @@ function GenelSahaBackupDurumlari({ rol, onVeriDegisti }) {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead>
             <tr>
-              {["Site ID", "İl", "İlçe", "Saha Tipi", "Jen Bağlama Durumu", "Jen Bağlanır mı?", "Backup", "Ort. Backup (sa)"].map(b => (
+              {["Site ID", "İl", "İlçe", "Saha Tipi", "Jen Bağlama Durumu", "Jen Bağlanır mı?", "Backup", "Ort. Backup (sa) (Revize)"].map(b => (
                 <th key={b} style={{ padding: "8px 10px", background: "#F1F5F9", textAlign: "left",
                   borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{b}</th>
               ))}
@@ -598,6 +598,7 @@ export default function AkuTakip({ rol }) {
   const [backupYenilemeId, setBackupYenilemeId] = useState(0);
   const [yillar, setYillar] = useState([]);
   const [seciliYil, setSeciliYil] = useState(null);
+  const [akuHata, setAkuHata] = useState("");
 
   useEffect(() => {
     authFetch(`${API}/karsilastirma/yillar`)
@@ -632,10 +633,14 @@ export default function AkuTakip({ rol }) {
     try {
       const url = seciliYil !== null ? `${API}/aku/analiz?yil=${seciliYil}` : `${API}/aku/analiz`;
       const res = await authFetch(url);
-      const data = await res.json();
+      const metin = await res.text();
+      let data;
+      try { data = JSON.parse(metin); } catch { data = { hata: `Sunucu yanıtı okunamadı (HTTP ${res.status}): ${metin.slice(0, 120)}` }; }
       setVeriler(Array.isArray(data) ? data : []);
+      setAkuHata(Array.isArray(data) ? "" : (data?.hata || "Bilinmeyen hata"));
     } catch (e) {
       console.error("Akü verisi alınamadı:", e);
+      setAkuHata(String(e));
     }
     setYukleniyor(false);
   };
@@ -735,6 +740,11 @@ export default function AkuTakip({ rol }) {
 
   return (
     <div style={{ fontFamily: "Segoe UI, sans-serif" }}>
+      {akuHata && (
+        <div style={{ background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#991B1B", borderRadius: 6, padding: "8px 12px", fontSize: 12, marginBottom: 12 }}>
+          Akü analizi alınamadı: {akuHata}
+        </div>
+      )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
         <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B" }}>
           🔋 Akü Takip Sistemi
