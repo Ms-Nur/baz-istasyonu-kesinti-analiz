@@ -4795,10 +4795,23 @@ def analitik_saha_oncelik(yil: Optional[int] = None, agirliklar: Optional[str] =
 def analitik_deneyler(token_data = Depends(rol_kontrol("goruntuleyen"))):
     import json as _json
     yol = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deneyler", "sonuclar.json")
-    if not os.path.exists(yol):
-        return {"hata": "Deney sonuçları henüz üretilmedi (deneyler/ klasöründeki scriptleri çalıştırın)"}
-    with open(yol, encoding="utf-8") as f:
-        return _json.load(f)
+    sonuc = {}
+    if os.path.exists(yol):
+        with open(yol, encoding="utf-8") as f:
+            sonuc = _json.load(f)
+    # Cloud Shell'den canlı veritabanında çalıştırılan deneylerin sonuçları (varsa) dosyadakilerin önüne geçer
+    try:
+        conn = baglanti_olustur()
+        c = conn.cursor()
+        c.execute("SELECT to_regclass('deney_sonuclari') AS t")
+        if c.fetchone()['t']:
+            c.execute("SELECT anahtar, veri FROM deney_sonuclari")
+            for r in c.fetchall():
+                sonuc[r['anahtar']] = _json.loads(r['veri'])
+        conn.close()
+    except Exception as e:
+        print("deney_sonuclari okunamadi:", e)
+    return sonuc or {"hata": "Deney sonuçları henüz üretilmedi"}
 
 
 # React build EN SONDA bağlanır: "/" mount'u kendisinden sonra tanımlanan tüm

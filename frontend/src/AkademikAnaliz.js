@@ -309,7 +309,7 @@ function KpiAnomali() {
       <Sozluk ogeler={[
         ["Anomali günü", "KPI değeri son 28 günün normal seviyesinin belirgin şekilde altına düştüğü gün (kırmızı halka)."],
         ["Olay günü", "Kesinti kayıtlarına göre o gün kaybedilen data trafiğinin yılın en yüksek %3'lük diliminde olması. Sistemin doğru alarm verip vermediğini bununla kontrol ediyoruz (gri nokta)."],
-        ["z değeri", "Düşüşün ne kadar olağandışı olduğu. 0 = normal gün; −3,5'in altı = belirgin anomali; −10 gibi değerler çok sert düşüş demek. Ne kadar negatifse o kadar ciddi."],
+        ["z değeri", "Düşüşün ne kadar olağandışı olduğu. 0 = normal gün; −3'ün altı = belirgin anomali; −10 gibi değerler çok sert düşüş demek. Ne kadar negatifse o kadar ciddi."],
         ["İsabet / Yakalama / F1", "İsabet: alarm verilen günlerin ne kadarı gerçek olay. Yakalama: gerçek olayların ne kadarı bulundu. F1: ikisinin dengesi (0,70+ iyi)."],
         ["Kayan medyan, STL, Isolation Forest", "Üç farklı anomali bulma yöntemi. Kayan medyan sadece geçmiş günlere bakar (her gün canlı kullanılabilir); STL mevsimselliği ayırır; Isolation Forest bir makine öğrenmesi yöntemidir."],
       ]} />
@@ -340,7 +340,7 @@ function KpiAnomali() {
             {gunler.map((g) => (
               <tr key={g.tarih}>
                 <td style={TD}>{g.tarih}</td><td style={TD}>{sayi(g.deger)}</td>
-                <td style={TD}>{g.z == null ? "-" : g.z <= -10 ? <Rozet seviye="zayif" metin={`Çok sert (${sayi(g.z, 1)})`} /> : g.z <= -3.5 ? <Rozet seviye="orta" metin={`Belirgin (${sayi(g.z, 1)})`} /> : <span style={{ color: "#64748B" }}>Hafif ({sayi(g.z, 1)})</span>}</td>
+                <td style={TD}>{g.z == null ? "-" : g.z <= -10 ? <Rozet seviye="zayif" metin={`Çok sert (${sayi(g.z, 1)})`} /> : g.z <= -3 ? <Rozet seviye="orta" metin={`Belirgin (${sayi(g.z, 1)})`} /> : <span style={{ color: "#64748B" }}>Hafif ({sayi(g.z, 1)})</span>}</td>
                 <td style={TD}>{g.kayan_medyan ? "✓" : ""}</td><td style={TD}>{g.stl ? "✓" : ""}</td><td style={TD}>{g.isolation_forest ? "✓" : ""}</td>
                 <td style={TD}>{g.olay_gunu ? <Rozet seviye="iyi" metin="Doğrulandı" /> : <span style={{ color: "#94A3B8" }}>Küçük olay</span>}</td>
                 <td style={TD}>{g.kesinti_sayisi}</td><td style={TD}>{g.baskin_sebep}</td><td style={TD}>{g.en_cok_kayip_sahalar}</td>
@@ -464,13 +464,12 @@ function Deneyler() {
   useEffect(() => { authFetch(`${API}/analitik/deneyler`).then((r) => r.json()).then(setVeri).catch(() => setVeri({ hata: "Sunucuya bağlanılamadı" })); }, []);
   if (!veri) return <Yukleniyor />;
   if (veri.hata) return <Hata veri={veri} />;
-  const g = veri.gurultu, p = veri.performans;
+  const g = veri.gurultu, p = veri.performans_gercek;
   const gs = g?.sonuclar || [];
   const ilk = gs[0] || {}, son = gs[gs.length - 1] || {};
   const kayip = (a, b) => (a ? (a - b) / a : 0);
   const rfKayip = kayip(ilk.rf_f1, son.rf_f1), lrKayip = kayip(ilk.lr_f1, son.lr_f1), kuralKayip = kayip(ilk.kural_f1, son.kural_f1);
-  const yazmaSon = p?.yazma?.[p.yazma.length - 1];
-  const sure = (sn) => (sn >= 120 ? `${sayi(sn / 60, 1)} dakika` : `${sayi(sn, sn < 1 ? 2 : 1)} saniye`);
+  const sure = (sn) => (sn == null ? "-" : sn >= 120 ? `${sayi(sn / 60, 1)} dakika` : `${sayi(sn, sn < 1 ? 2 : 1)} saniye`);
   const algIlk = p?.algoritmalar?.[0], algSon = p?.algoritmalar?.[p.algoritmalar.length - 1];
   return (
     <>
@@ -480,7 +479,7 @@ function Deneyler() {
             { seviye: "bilgi", metin: <>Gerçek hayatta kayıtlarda hata olur (mains alarmı gelmez, saat kayar, kesinti yanlış sebeple girilir, sahte anlık alarm düşer). Bu test geçmiş kayıtların <b>%0'dan %30'a kadarını bilerek bozup</b> akü tahmininin başarısının nasıl değiştiğini ölçüyor.</> },
             { seviye: rfKayip <= 0.15 ? "iyi" : rfKayip <= 0.3 ? "orta" : "zayif", metin: <>Random Forest: hatasız veride F1 <b>{f2(ilk.rf_f1)}</b>, kayıtların %30'u hatalıyken <b>{f2(son.rf_f1)}</b> → başarısında yalnızca <b>%{sayi(rfKayip * 100, 0)}</b> düşüş var. {rfKayip <= 0.15 ? "Kirli veriye karşı dayanıklı." : ""}</> },
             { seviye: lrKayip <= 0.15 ? "iyi" : lrKayip <= 0.3 ? "orta" : "zayif", metin: <>Lojistik Regresyon daha hassas: F1 {f2(ilk.lr_f1)} → {f2(son.lr_f1)} (%{sayi(lrKayip * 100, 0)} kayıp).</> },
-            { seviye: "bilgi", metin: <>Mevcut kural tabanlı yöntem hemen hemen sabit kalıyor ({f2(ilk.kural_f1)} → {f2(son.kural_f1)}, %{sayi(Math.abs(kuralKayip) * 100, 0)} {kuralKayip >= 0 ? "kayıp" : "artış"}); basit kurallar gürültüden az etkilenir ama başlangıç başarısı düşüktür.</> },
+            { seviye: "bilgi", metin: <>Mevcut kural tabanlı yöntem hemen hemen sabit kalıyor ({f2(ilk.kural_f1)} → {f2(son.kural_f1)}, %{sayi(Math.abs(kuralKayip) * 100, 0)} {kuralKayip >= 0 ? "kayıp" : "artış"}); basit kurallar gürültüden az etkilenir ama başarısı Random Forest'ın altında kalır.</> },
             (() => {
               const geride = gs.filter((x) => x.rf_f1 < x.kural_f1);
               const ustun = gs.length - geride.length;
@@ -515,37 +514,52 @@ function Deneyler() {
           </div>
         </>
       )}
+      {!p && (
+        <div style={{ ...KUTU, background: "#FFFBEB", borderColor: "#FDE68A" }}>
+          <div style={BASLIK}>⏳ Performans ölçümü henüz canlı veritabanında yapılmadı</div>
+          <div style={ACIKLAMA}>
+            Yükleme süreleri gerçek proje dosyalarıyla ve canlı Supabase veritabanı üzerinde ölçülür (varsayım yok). Cloud Shell'de bir kez çalıştırın;
+            sonuç bu sekmede otomatik görünür. Ölçüm geçici bir şemada yapılır, canlı verilere dokunmaz.
+          </div>
+          <pre style={{ background: "#1E293B", color: "#E2E8F0", padding: 10, borderRadius: 6, fontSize: 11, overflowX: "auto" }}>
+{`cd ~/baz-istasyonu-kesinti-analiz/backend
+pip3 install -q -r requirements.txt
+DATABASE_URL='<Supabase bağlantı adresi>' python3 -m deneyler.gercek_yukleme_olcum`}
+          </pre>
+        </div>
+      )}
       {p && (
         <>
-          <Ozet baslik="Performans: sistem ne kadar hızlı?" maddeler={[
-            yazmaSon && { seviye: "iyi", metin: <>{sayi(yazmaSon.satir, 0)} satırı uzak veritabanına (Supabase) tek tek yazmak yaklaşık <b>{sure(yazmaSon.tek_tek_uzak_sn)}</b> sürerken, paketli yazma ile <b>{sure(yazmaSon.paketli_uzak_sn)}</b> sürüyor → <b>{sayi(yazmaSon.hizlanma_uzak, 0)} kat hızlı</b>. AVB yıllık dosyası bu sayede 5 dakikalık sunucu sınırına takılmadan yükleniyor.</> },
-            algIlk && algSon && { seviye: "iyi", metin: <>Saha sayısı {algIlk.saha}'tan {algSon.saha}'a (4 kat) çıktığında akü modeli hazırlığı {sayi(algIlk.aku_ml_veri_seti_sn, 1)} sn → {sayi(algSon.aku_ml_veri_seti_sn, 1)} sn; süre saha sayısıyla <b>doğrusal</b> artıyor (patlama yok). TOPSIS sıralaması her durumda saniyenin çok altında.</> },
-            { seviye: "bilgi", metin: <>Not: "uzak" süreler yerel ölçüm + her sunucu gidiş-dönüşü için {p.rtt_ms} ms gecikme varsayımıyla hesaplanmıştır.</> },
+          <Ozet baslik="Performans: sistem gerçek dosyalarla ne kadar hızlı?" maddeler={[
+            { seviye: "bilgi", metin: <>Ölçüm <b>{p.ortam?.istemci}</b> üzerinden <b>{p.ortam?.veritabani}</b> veritabanına yapıldı. Sunucuya bir gidiş-dönüş (ölçülen) <b>{sayi(p.ortam?.rtt_ms, 1)} ms</b>. Dosyalar sistemin kendi örnek dosyaları, yazma işlemi sistemin kendi fonksiyonları; iki yöntem aynı SQL'i kullanıyor, tek fark satırların sunucuya paket hâlinde mi tek tek mi gittiği.</> },
+            ...(p.yukleme || []).map((r) => ({ seviye: (r.hizlanma || 0) >= 2 ? "iyi" : "orta",
+              metin: <><b>{r.test}</b> ({sayi(r.satir, 0)} satır): tek tek yazma <b>{sure(r.tek_tek_sn)}</b>, paketli yazma <b>{sure(r.paketli_sn)}</b> → <b>{sayi(r.hizlanma, 1)} kat hızlı</b>.{r.tek_tek_sn >= 300 ? " Tek tek yöntem Cloud Run'ın 5 dakikalık istek sınırını aşar; paketli yöntem sayesinde yükleme bu sınıra takılmıyor." : ""}</> })),
+            algIlk && algSon && { seviye: "iyi", metin: <>Saha sayısı {algIlk.saha}'tan {algSon.saha}'e çıktığında akü modelinin hazırlık süresi {sayi(algIlk.aku_ml_veri_seti_sn, 1)} sn → {sayi(algSon.aku_ml_veri_seti_sn, 1)} sn; süre saha sayısıyla <b>yaklaşık doğrusal</b> artıyor. TOPSIS her durumda saniyenin çok altında.</> },
           ]} />
           <div style={KUTU}>
-            <div style={BASLIK}>Veritabanına yazma süresi</div>
+            <div style={BASLIK}>Gerçek dosya yükleme süreleri (ölçüm)</div>
+            <div style={ACIKLAMA}>{p.aciklama} Ölçüm: {p.olusturma}. RTT min–maks: {sayi(p.ortam?.rtt_min_ms, 1)}–{sayi(p.ortam?.rtt_maks_ms, 1)} ms.</div>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr>{["Satır sayısı", "Tek tek (uzak DB)", "Paketli (uzak DB)", "Hızlanma", "Sunucu gidiş-dönüşü", "Tek tek (yerel)", "Paketli (yerel)"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Dosya", "Satır", "Excel okuma", "Tek tek yazma", "Paketli yazma", "Hızlanma"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
               <tbody>
-                {p.yazma.map((r) => (
-                  <tr key={r.satir}>
-                    <td style={TD}>{sayi(r.satir, 0)}</td>
-                    <td style={{ ...TD, color: RENK.kirmizi }}>{sure(r.tek_tek_uzak_sn)}</td>
-                    <td style={{ ...TD, color: "#166534", fontWeight: 600 }}>{sure(r.paketli_uzak_sn)}</td>
-                    <td style={TD}><Rozet seviye="iyi" metin={`${sayi(r.hizlanma_uzak, 0)} kat`} /></td>
-                    <td style={TD}>{sayi(r.gidis_donus_tek_tek, 0)} → {sayi(r.gidis_donus_paketli, 0)}</td>
-                    <td style={TD}>{sayi(r.tek_tek_yerel_sn, 2)} sn</td><td style={TD}>{sayi(r.paketli_yerel_sn, 2)} sn</td>
+                {(p.yukleme || []).map((r) => (
+                  <tr key={r.test}>
+                    <td style={{ ...TD, fontWeight: 600 }}>{r.test}</td><td style={TD}>{sayi(r.satir, 0)}</td>
+                    <td style={TD}>{r.excel_okuma_sn == null ? "-" : sure(r.excel_okuma_sn)}</td>
+                    <td style={{ ...TD, color: RENK.kirmizi }}>{sure(r.tek_tek_sn)}</td>
+                    <td style={{ ...TD, color: "#166534", fontWeight: 600 }}>{sure(r.paketli_sn)}</td>
+                    <td style={TD}><Rozet seviye={(r.hizlanma || 0) >= 2 ? "iyi" : "orta"} metin={`${sayi(r.hizlanma, 1)} kat`} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <div style={KUTU}>
-            <div style={BASLIK}>Analizlerin saha sayısı arttıkça süresi</div>
+            <div style={BASLIK}>Analizlerin saha sayısı arttıkça süresi (gerçek kayıtlardan alt kümeler)</div>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr>{["Saha", "Kesinti satırı", "Akü modeli örnek", "Akü modeli hazırlık", "Akü modeli eğitim+test", "TOPSIS"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
               <tbody>
-                {p.algoritmalar.map((r) => (
+                {(p.algoritmalar || []).map((r) => (
                   <tr key={r.saha}>
                     <td style={TD}>{r.saha}</td><td style={TD}>{sayi(r.kesinti_satiri, 0)}</td><td style={TD}>{sayi(r.aku_ml_ornek, 0)}</td>
                     <td style={TD}>{sayi(r.aku_ml_veri_seti_sn, 1)} sn</td><td style={TD}>{sayi(r.aku_ml_egitim_test_sn, 1)} sn</td><td style={TD}>{sayi(r.topsis_sn, 3)} sn</td>
@@ -553,7 +567,7 @@ function Deneyler() {
                 ))}
               </tbody>
             </table>
-            <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>KPI anomali tespiti ({p.kpi_gun_sayisi} gün): {sayi(p.kpi_anomali_sn, 2)} sn. Ölçüm tarihi: {p.olusturma}.</div>
+            {p.kpi_anomali_sn != null && <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>KPI anomali tespiti ({p.kpi_gun_sayisi} gün): {sayi(p.kpi_anomali_sn, 2)} sn.</div>}
           </div>
         </>
       )}

@@ -3,7 +3,7 @@
 Yöntem 1 - Kayan medyan + robust z (ana yöntem, nedensel)
   Her günün değeri, ÖNCEKİ 28 günün medyanıyla karşılaştırılır (yalnız geçmiş
   kullanılır; günlük işletmede o gün hesaplanabilir, serinin sonunda da çalışır).
-  Fark için medyan/MAD tabanlı robust z-skor; z <= -RM_Z (3,5) -> anomali.
+  Fark için medyan/MAD tabanlı robust z-skor; z <= -RM_Z (3,0) -> anomali.
 Yöntem 2 - STL + robust z
   Seri haftalık mevsimsellik (periyot 7, trend penceresi 31 gün) ile STL'e
   (Seasonal-Trend decomposition using LOESS, robust) ayrıştırılır; kalıntının
@@ -21,7 +21,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-RM_Z = 3.5          # kayan medyan yöntemi eşiği
+RM_Z = 3.0          # kayan medyan yöntemi eşiği (350 sahalık veride F1 en yüksek)
 RM_PENCERE = 28     # kayan medyan için geçmiş gün sayısı
 STL_Z = 5.0
 STL_TREND = 31      # STL trend penceresi (gün)

@@ -10,6 +10,9 @@ from excel_motor import guvenli_tarih_parse, hafta_no, ay_ismi
 # Connection string (URI) kısmındaki adres bu ortam değişkenine yazılmalı
 # (Render'da Environment sekmesinden DATABASE_URL olarak tanımlanır).
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
+# Toplu yazmada bir pakette gönderilen satır sayısı (her paket = 1 sunucu gidiş-dönüşü).
+# Performans deneyinde 1 yapılarak eski "satır satır" yazma birebir aynı SQL ile ölçülür.
+PAKET_BOYUTU = int(os.environ.get("PAKET_BOYUTU", "1000"))
 
 _SORU_ISARETI = re.compile(r"\?")
 
@@ -38,7 +41,7 @@ class _UyumluImlec:
     def executemany(self, sorgu, parametre_listesi):
         # execute_batch: satırları 1000'lik paketlerle gönderir. Uzak DB'de (Supabase)
         # satır başına ayrı gidiş-dönüş yapan executemany'ye göre çok daha hızlıdır.
-        return psycopg2.extras.execute_batch(self._c, self._donustur(sorgu), list(parametre_listesi), page_size=1000)
+        return psycopg2.extras.execute_batch(self._c, self._donustur(sorgu), list(parametre_listesi), page_size=PAKET_BOYUTU)
 
     def __getattr__(self, ad):
         return getattr(self._c, ad)
@@ -93,7 +96,7 @@ def df_oku(sql: str, conn, params=None) -> pd.DataFrame:
 def _kolonlari_al(cursor, tablo: str) -> set:
     """PRAGMA table_info(tablo) yerine - Postgres information_schema.columns kullanır."""
     cursor.execute(
-        "SELECT column_name FROM information_schema.columns WHERE table_name=?",
+        "SELECT column_name FROM information_schema.columns WHERE table_name=? AND table_schema=current_schema()",
         (tablo,)
     )
     return {(r['column_name'] if isinstance(r, dict) else r[0]) for r in cursor.fetchall()}
@@ -638,7 +641,7 @@ def yillik_hesaplamalari_guncelle():
             """,
             guncellemeler,
             template="(%s::integer, %s::integer, %s::text)",
-            page_size=1000
+            page_size=PAKET_BOYUTU
         )
 
     conn.commit()
@@ -726,7 +729,7 @@ def agirlik_2w_yuzde_guncelle():
             """,
             guncellemeler,
             template="(%s::integer, %s::double precision)",
-            page_size=1000
+            page_size=PAKET_BOYUTU
         )
 
     conn.commit()
@@ -1020,7 +1023,7 @@ def revize_df_upsert(sonuc_df: pd.DataFrame, yil_varsayilan: int = 2026) -> dict
         ham_cursor,
         "INSERT INTO _revize_anahtar (site_id, tarih) VALUES %s",
         anahtarlar,
-        page_size=1000
+        page_size=PAKET_BOYUTU
     )
     ham_cursor.execute("""
         SELECT a.site_id, a.tarih FROM _revize_anahtar a
@@ -1037,7 +1040,7 @@ def revize_df_upsert(sonuc_df: pd.DataFrame, yil_varsayilan: int = 2026) -> dict
         VALUES %s
         ON CONFLICT(site_id, tarih) DO UPDATE SET {set_ifadesi}, yukleme_tarihi=excluded.yukleme_tarihi
     """
-    psycopg2.extras.execute_values(ham_cursor, sorgu, degerler_listesi, page_size=1000)
+    psycopg2.extras.execute_values(ham_cursor, sorgu, degerler_listesi, page_size=PAKET_BOYUTU)
 
     conn.commit()
     conn.close()

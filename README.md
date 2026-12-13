@@ -91,16 +91,16 @@ gcloud run deploy baz-analiz --source . --region europe-west1 --allow-unauthenti
 | Modül | Yöntem | Değerlendirme |
 |---|---|---|
 | `analitik/aku_ml.py` | Sonraki enerji kesintisinde backup ≤ 60 dk tahmini; 17 özellik (son 3 ort. backup, backup eğimi, akü tipi/adedi, mevsim, kesinti sıklığı…), Lojistik Regresyon ve Random Forest | Zamana göre ayrım (eğitim < son yıl ≤ test); Precision/Recall/F1, ROC-AUC, PR-AUC; mevcut kural tabanlı yöntemle karşılaştırma |
-| `analitik/kpi_anomali.py` | Kayan medyan (önceki 28 gün) + robust z (z ≤ −3,5); karşılaştırma: STL (periyot 7, trend 31, z ≤ −5) ve Isolation Forest | KPI'dan bağımsız "olay günleri" (kesinti kayıtlarında günlük data kaybının en yüksek %3'ü) ile P/R/F1; her anomali günü kesintilerle eşleştirilir |
+| `analitik/kpi_anomali.py` | Kayan medyan (önceki 28 gün) + robust z (z ≤ −3); karşılaştırma: STL (periyot 7, trend 31, z ≤ −5) ve Isolation Forest | KPI'dan bağımsız "olay günleri" (kesinti kayıtlarında günlük data kaybının en yüksek %3'ü) ile P/R/F1; her anomali günü kesintilerle eşleştirilir |
 | `analitik/oncelik.py` | AHP (Saaty 1–9, özvektör, CR) + TOPSIS; 6 kriter (gelir, SPOF, kesinti sayısı/süresi, ort. backup, data kaybı) | Mevcut "Σ süre × gelir" sırasıyla Spearman ρ ve ilk 10 örtüşmesi |
 | `deneyler/gurultu_testi.py` | Geçmiş kayıtların %0–30'u bozulur (eksik mains, saat kayması, yanlış kök sebep, anlık alarm) | Kural / LR / RF test F1'i (5 tekrar ort. ± std) |
-| `deneyler/performans_olcum.py` | Satır satır vs paketli (execute_batch) DB yazma; algoritmaların saha sayısıyla ölçeklenmesi | Süre (sn), gidiş-dönüş sayısı, hızlanma |
+| `deneyler/gercek_yukleme_olcum.py` | Gerçek proje dosyaları (revize, AVB) sistemin kendi yazma fonksiyonlarıyla canlı Supabase'e iki modda yüklenir: tek tek (paket=1) ve paketli (paket=1000); geçici şemada, canlı veriye dokunmadan | Ölçülen süre (sn), ölçülen ağ gecikmesi (RTT), hızlanma; gerçek kayıtlardan 60/175/350 sahalık alt kümelerde algoritma süreleri |
 
-Deneyleri yeniden üretmek (sonuçlar `backend/deneyler/sonuclar.json`'a yazılır, arayüz buradan okur):
+Deneyleri yeniden üretmek (sonuçlar `backend/deneyler/sonuclar.json`'a ve veritabanındaki `deney_sonuclari` tablosuna yazılır, arayüz buradan okur):
 ```bash
 cd backend
 DATABASE_URL=... python -m deneyler.gurultu_testi
-DATABASE_URL=... python -m deneyler.performans_olcum --rtt 25
+DATABASE_URL=... python -m deneyler.gercek_yukleme_olcum   # canlı Supabase'de ölç (Cloud Shell)
 ```
 
 ## Yapay veri üretimi

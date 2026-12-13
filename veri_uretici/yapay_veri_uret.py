@@ -1,4 +1,4 @@
-"""Proje 2 - Yapay veri üreteci v4 (v3 + akü sağlık/yaşlanma modeli ile backup süreleri) (2024-2026, data lost MB + cluster etki %, gerçek kayıp/AVB/KPI formatları).
+"""Proje 2 - Yapay veri üreteci v5 (350 saha, yıllık ~2000-2600 revize satırı; v4 akü sağlık/yaşlanma modeli) (2024-2026, data lost MB + cluster etki %, gerçek kayıp/AVB/KPI formatları).
 Gerçek dosya formatlarını (data.xlsx: Data+Sayfa1, revize.xlsx: 7 sheet) birebir taklit eder.
 Türetilmiş kolonlar Proje 1 (excel_motor.sayfa1_oku / export_motor) mantığıyla hesaplanır.
 Tüm saha/il/ilçe/kurum isimleri anonim ve rastgeledir. seed=2026 -> tekrarlanabilir."""
@@ -42,9 +42,11 @@ def site_id_uret(mevcut):
             return s
 
 
+# v5: 350 saha (İL-A 140, İL-B 82, İL-C 75, İL-D 53)
+SAHA_SAYISI = {'İL-A': 140, 'İL-B': 82, 'İL-C': 75, 'İL-D': 53}
 SAHALAR, _ids = [], set()
 for il, ilceler in ILLER.items():
-    for _ in range({'İL-A': 24, 'İL-B': 14, 'İL-C': 13, 'İL-D': 9}[il]):
+    for _ in range(SAHA_SAYISI[il]):
         sid = site_id_uret(_ids); _ids.add(sid)
         ilce = random.choice(ilceler)
         cl, cld = cluster_of(il, ilce)
@@ -72,8 +74,8 @@ for s in SAHALAR:  # günlük medyan trafik (MB) - gerçek kayıp dosyasındaki 
     s['tr4'] = round(_tr.uniform(80000, 750000) * kat, 1)      # LTE veri MB/gün
     s['ses'] = round(_tr.uniform(8, 400) * kat, 2)             # ses trafiği Erl/gün
     s['hucre'] = _tr.choice([3, 6, 9, 12, 15, 18])
-ZAYIF_AKU = random.sample([s for s in SAHALAR if s['aku_tip']], 6)
-SICAK = random.sample([s for s in SAHALAR if s not in ZAYIF_AKU], 5)
+ZAYIF_AKU = random.sample([s for s in SAHALAR if s['aku_tip']], 30)
+SICAK = random.sample([s for s in SAHALAR if s not in ZAYIF_AKU], 25)
 for s in ZAYIF_AKU:
     s['backup_ref'] = '<1 saat'
 # Referans BACKUP kategorileri, Akü Takip "Saha Durumu Özeti" kovalarıyla aynı yazımda
@@ -290,12 +292,12 @@ def yil_olaylari(yil, bas_gun, son_gun, hedef_olay):
     for s in SICAK:       # yazın 2-4 sıcaklık kesintisi
         for g in random.sample(yaz, random.randint(2, 4)):
             ekle(s, g, prob='SICAKLIK')
-    for _ in range(3):    # gece yarısını aşan kesinti (gün parçalama testi)
+    for _ in range(12):   # gece yarısını aşan kesinti (gün parçalama testi)
         ekle(random.choice(SAHALAR), random.choice(gunler[:-1]), prob='ELEKTRIK KESINTISI.',
              bas_saat=dt.time(21, random.randint(0, 59)), sure_dk=random.randint(200, 420))
     # fırtına günleri: aynı gün çok sayıda enerji kesintisi (AVB düşüşü, anomali)
     for g in random.sample([x for x in gunler if x.month in (1, 2, 11, 12)], 3):
-        for s in random.sample(SAHALAR, random.randint(6, 9)):
+        for s in random.sample(SAHALAR, random.randint(25, 40)):
             ekle(s, g, prob=random.choice(['ELEKTRIK KESINTISI.'] * 4 + ['DOĞAL AFET']))
     while len(olaylar) < hedef_olay:
         ekle(random.choice(SAHALAR), random.choice(gunler))
@@ -717,7 +719,7 @@ def kayip_hesapla(olaylar, gunler, rnd):
     for gun in gunler:
         for c in AVB_CLUSTERLAR:
             aday = [x for x in SAHALAR if x['avb'] == c and (gun, x['sid'], '3G') not in KAYIP]
-            for x in rnd.sample(aday, min(len(aday), rnd.randint(2, 6))):
+            for x in rnd.sample(aday, min(len(aday), rnd.randint(8, 25))):
                 # iş emri açılmamış kısa kesinti / anlık kayıplar (log-normal: çoğu küçük, bazen büyük)
                 KAYIP[(gun, x['sid'], '3G')] = round(min(x['tr3'] * 0.2, rnd.lognormvariate(math.log(25), 1.4)), 4)
                 KAYIP[(gun, x['sid'], '4G')] = round(min(x['tr4'] * 0.2, rnd.lognormvariate(math.log(900), 1.4)), 4)
@@ -986,14 +988,14 @@ if __name__ == '__main__':
     rnd = random.Random(2028)
     YILLAR = {2024: (D(2024, 1, 1), D(2024, 12, 31)), 2025: (D(2025, 1, 1), D(2025, 12, 31)), 2026: (D(2026, 1, 1), D(2026, 12, 8))}
     GUNLUK = [D(2026, 12, 9), D(2026, 12, 10), D(2026, 12, 11)]
-    MAX_SATIR = 550   # yıllık revize satırı hedefi 450-550
+    MAX_SATIR = 2600  # yıllık revize satırı hedefi ~2000-2600 (350 saha)
 
     def mains_ek_uret(olaylar, oran, gunler=()):
         ek = []
         for g in gunler:
             for il in ILLER:
                 if random.random() < 0.35:
-                    for s in random.sample([x for x in SAHALAR if x['il'] == il], random.randint(1, 3)):
+                    for s in random.sample([x for x in SAHALAR if x['il'] == il], random.randint(3, 10)):
                         ek.append(mains_only(s, g))
         for e in olaylar:
             if e['mains'] and random.random() < oran:
@@ -1005,11 +1007,11 @@ if __name__ == '__main__':
     tum_olay, yil_veri = [], {}
     for yil, (b, s_) in YILLAR.items():
         gunler = [b + TD(days=i) for i in range((s_ - b).days + 1)]
-        olaylar = yil_olaylari(yil, b, s_, {2024: 455, 2025: 485, 2026: 470}[yil])
+        olaylar = yil_olaylari(yil, b, s_, {2024: 2150, 2025: 2350, 2026: 2250}[yil])
         while sum(len(gun_parcala(e['bas'], e['bit'])) for e in olaylar) > MAX_SATIR:
             olaylar.pop()
         yil_veri[yil] = (olaylar, gunler); tum_olay += olaylar
-    gunluk_olay = {g: [olay_uret(s, g) for s in random.sample(SAHALAR, random.randint(15, 19))] for g in GUNLUK}
+    gunluk_olay = {g: [olay_uret(s, g) for s in random.sample(SAHALAR, random.randint(25, 35))] for g in GUNLUK}
     tum_gun = [g for _, (o, gl) in yil_veri.items() for g in gl] + GUNLUK
     kayip_hesapla(tum_olay + [e for v in gunluk_olay.values() for e in v], tum_gun, rnd)
     avb_seri_hesapla(tum_gun, rnd)
