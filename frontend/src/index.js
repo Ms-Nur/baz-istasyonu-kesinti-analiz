@@ -18,9 +18,9 @@ window.fetch = async (...args) => {
   return yanit;
 };
 
-// 15 dk hareketsizlik / sayfa kapalı kalma -> otomatik çıkış.
-// Son işlem zamanı localStorage'da tutulur; sayfa 15 dk'dan sonra açılırsa da çıkış yapılır.
-const BOSTA_LIMIT_MS = 15 * 60 * 1000;
+// 45 dk hareketsizlik / sayfa kapalı kalma -> otomatik çıkış.
+// Son işlem zamanı localStorage'da tutulur; sayfa 45 dk'dan sonra açılırsa da çıkış yapılır.
+const BOSTA_LIMIT_MS = 45 * 60 * 1000;
 const cikisYap = () => {
   localStorage.removeItem("token");
   localStorage.removeItem("kullanici");
