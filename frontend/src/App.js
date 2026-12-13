@@ -745,8 +745,9 @@ function App() {
                 </button>
               </div>
             </div>
+            {/* Revize Yükle: sadece admin (görüntüleyen/yetkili görmez) */}
+            {kullanici?.rol === "admin" && (<>
             <div style={{ width: 3, background: "#E2E8F0" }} />
-          {/* Revize Yükle */}
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 500, marginBottom: 16, color: "#374151" }}>⬆ Revize Yükle</div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -770,6 +771,7 @@ function App() {
               </div>
             )}
           </div>
+            </>)}
         </div>
 
           {/* Yansımayan Sahalar İndir */}
@@ -914,6 +916,7 @@ function App() {
                             <td style={{ padding: "6px 8px", borderBottom: "1px solid #F1F5F9" }}>{k.aku_bilgisi}</td>
                             <td style={{ padding: "6px 8px", borderBottom: "1px solid #F1F5F9" }}>{k.saha_durumu}</td>
                             <td style={{ padding: "6px 8px", borderBottom: "1px solid #F1F5F9" }}>
+                              {kullanici?.rol === "admin" ? (<>
                               <button onClick={() => { setDuzenleId(k.id); setDuzenleVeri({...k});
                                 setTimeout(() => duzenleFormRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
                               }} style={{ padding: "3px 8px", background: "#185FA5", color: "#fff", border: "none",
@@ -921,6 +924,7 @@ function App() {
                               <button onClick={() => kesintiSil(k.id)}
                                 style={{ padding: "3px 8px", background: "#E24B4A", color: "#fff", border: "none",
                                   borderRadius: 4, cursor: "pointer", fontSize: 11 }}>Sil</button>
+                              </>) : <span style={{ color: "#94A3B8", fontSize: 11 }}>-</span>}
                             </td>
                           </tr>
                         ))}

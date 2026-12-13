@@ -212,6 +212,24 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
     }
   };
 
+  // Giriş yapan admin kendi rolünü/durumunu değiştiremez (kendini kilitlememesi için)
+  const benimKadi = (() => { try { return JSON.parse(localStorage.getItem("kullanici") || "{}").kullanici_adi; } catch { return null; } })();
+
+  const rolDegistir = async (kullanici_adi, rol) => {
+    if (!window.confirm(`${kullanici_adi} kullanıcısının rolü "${ROL_ETIKET[rol]}" olarak değiştirilsin mi?`)) return;
+    try {
+      const res = await authFetch(`${API}/admin/kullanici-rol-guncelle`, {
+        method: "POST",
+        body: JSON.stringify({ kullanici_adi, rol }),
+      });
+      const data = await res.json();
+      if (data.basarili === false) alert(data.hata || "Rol değiştirilemedi");
+      veriYukle();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const durumDegistir = async (kullanici_adi, aktif) => {
     try {
       await authFetch(`${API}/admin/kullanici-durum`, {
@@ -471,10 +489,20 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                   <td style={{ padding: "10px 12px", borderBottom: "1px solid #F1F5F9" }}>{k.ad_soyad}</td>
                   <td style={{ padding: "10px 12px", borderBottom: "1px solid #F1F5F9", fontSize: 12, color: "#64748B" }}>{k.mail || "-"}</td>
                   <td style={{ padding: "10px 12px", borderBottom: "1px solid #F1F5F9" }}>
-                    <span style={{ padding: "2px 8px", borderRadius: 99, fontSize: 11,
-                      background: ROL_RENK[k.rol]?.bg, color: ROL_RENK[k.rol]?.text, fontWeight: 600 }}>
-                      {ROL_ETIKET[k.rol] || k.rol}
-                    </span>
+                    {k.kullanici_adi === benimKadi ? (
+                      <span style={{ padding: "2px 8px", borderRadius: 99, fontSize: 11,
+                        background: ROL_RENK[k.rol]?.bg, color: ROL_RENK[k.rol]?.text, fontWeight: 600 }}>
+                        {ROL_ETIKET[k.rol] || k.rol} (siz)
+                      </span>
+                    ) : (
+                      <select value={k.rol} onChange={e => rolDegistir(k.kullanici_adi, e.target.value)}
+                        style={{ padding: "3px 6px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer",
+                          border: "1px solid #E2E8F0", background: ROL_RENK[k.rol]?.bg, color: ROL_RENK[k.rol]?.text }}>
+                        <option value="goruntuleyen">Görüntüleyen</option>
+                        <option value="yetkili">Yetkili</option>
+                        <option value="admin">Admin (yedek admin, tam yetki)</option>
+                      </select>
+                    )}
                   </td>
                   <td style={{ padding: "10px 12px", borderBottom: "1px solid #F1F5F9" }}>
                     <span style={{ padding: "2px 8px", borderRadius: 99, fontSize: 11,
@@ -487,13 +515,13 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                     {k.tarih?.substring(0, 10)}
                   </td>
                   <td style={{ padding: "10px 12px", borderBottom: "1px solid #F1F5F9" }}>
-                    <button onClick={() => durumDegistir(k.kullanici_adi, !k.aktif)}
+                    {k.kullanici_adi !== benimKadi && <button onClick={() => durumDegistir(k.kullanici_adi, !k.aktif)}
                       style={{ padding: "4px 10px", borderRadius: 4, border: "1px solid #E2E8F0",
                         background: k.aktif ? "#FCEBEB" : "#EAF3DE",
                         color: k.aktif ? "#9B1C1C" : "#2E6B0E",
                         cursor: "pointer", fontSize: 11 }}>
                       {k.aktif ? "Pasif Yap" : "Aktif Yap"}
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               ))}

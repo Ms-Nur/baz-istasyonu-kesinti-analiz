@@ -2935,7 +2935,9 @@ def sifre_sifirla(data: dict):
         return {"basarili": False, "hata": str(e)}
 
 @app.post("/admin/kullanici-durum", dependencies=[Depends(rol_kontrol("admin"))])
-async def kullanici_durum(data: dict):
+async def kullanici_durum(data: dict, token_data = Depends(token_dogrula)):
+    if data.get('kullanici_adi') == token_data.get('sub'):
+        return {"basarili": False, "hata": "Kendi hesabınızı pasif yapamazsınız"}
     try:
         conn = baglanti_olustur()
         c = conn.cursor()
@@ -2948,13 +2950,22 @@ async def kullanici_durum(data: dict):
         return {"basarili": False, "hata": str(e)}
 
 @app.post("/admin/kullanici-rol-guncelle", dependencies=[Depends(rol_kontrol("admin"))])
-async def kullanici_rol_guncelle(data: dict):
-    """Bir kullanıcının rolünü değiştirir."""
+async def kullanici_rol_guncelle(data: dict, token_data = Depends(token_dogrula)):
+    """Bir kullanıcının rolünü değiştirir (görüntüleyen / yetkili / admin=yedek admin).
+    Admin kendi rolünü değiştiremez; sistemde en az bir aktif admin kalır."""
     if data.get('rol') not in ("goruntuleyen", "yetkili", "admin"):
         return {"basarili": False, "hata": "Geçersiz rol"}
+    if data.get('kullanici_adi') == token_data.get('sub'):
+        return {"basarili": False, "hata": "Kendi rolünüzü değiştiremezsiniz"}
     try:
         conn = baglanti_olustur()
         c = conn.cursor()
+        if data.get('rol') != 'admin':
+            c.execute("SELECT COUNT(*) AS n FROM kullanicilar WHERE rol='admin' AND aktif=1 AND kullanici_adi<>?",
+                      (data.get('kullanici_adi'),))
+            if c.fetchone()['n'] < 1:
+                conn.close()
+                return {"basarili": False, "hata": "Sistemde en az bir aktif admin kalmalı"}
         c.execute("UPDATE kullanicilar SET rol=? WHERE kullanici_adi=?",
                   (data.get('rol'), data.get('kullanici_adi')))
         conn.commit()
@@ -3395,7 +3406,7 @@ def kesinti_ara(site_id: str = None, tarih: str = None, week: str = None, yil: i
         return {"basarili": False, "hata": str(e), "detay": traceback.format_exc()}
 
 @app.post("/kesinti/guncelle")
-async def kesinti_guncelle(data: dict, background_tasks: BackgroundTasks, token_data = Depends(rol_kontrol("yetkili"))):
+async def kesinti_guncelle(data: dict, background_tasks: BackgroundTasks, token_data = Depends(rol_kontrol("admin"))):
     """Hata JSON içinde basarili:false + hata/detay olarak dönüyor.
     tum_kesintiler_export_et (tüm yıllık hazır excel'i yeniden üretir, tek satır
     güncellemesi için orantısız derecede ağır - revize yüklemede ölçülen süre
@@ -3464,7 +3475,7 @@ def kesinti_guncelle_durum(is_id: str, token_data = Depends(rol_kontrol("yetkili
     return {"durum": kayit["durum"]}
 
 @app.delete("/kesinti/sil/{kayit_id}")
-async def kesinti_sil(kayit_id: int, token_data = Depends(rol_kontrol("yetkili"))):
+async def kesinti_sil(kayit_id: int, token_data = Depends(rol_kontrol("admin"))):
     """Kesinti Kaydı Düzenleme ekranındaki tek bir satırı siler."""
     try:
         conn = baglanti_olustur()
