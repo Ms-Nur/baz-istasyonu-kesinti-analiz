@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 
-// Akademik analiz sekmesi: ML akü tahmini, KPI anomali, AHP/TOPSIS, deney sonuçları
+// Akademik analiz sekmesi: ML akü tahmini, KPI anomali, AHP/TOPSIS, deney sonuçları.
+// Her bölüm önce SADE DİLLE bir özet ("Ne gösteriyor?") ve renkli değerlendirme
+// rozetleri verir; teknik tablolar altta, "Bu değerler ne anlama geliyor?" açıklamasıyla.
 const API = "";
 const authFetch = (url) => fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
 
@@ -12,6 +14,78 @@ const TD = { padding: "6px 8px", borderBottom: "1px solid #F1F5F9", fontSize: 12
 const RENK = { kural: "#94A3B8", lr: "#378ADD", rf: "#1D9E75", stl: "#185FA5", if: "#EF9F27", kirmizi: "#E24B4A" };
 
 const sayi = (v, d = 3) => (v === null || v === undefined || Number.isNaN(v) ? "-" : Number(v).toLocaleString("tr-TR", { maximumFractionDigits: d }));
+// skorlar her zaman 2 hane (0,50 / 0,47 gibi; yuvarlama yüzünden "0,5 Orta / 0,5 Zayıf" karışıklığı olmasın)
+const f2 = (v) => (v === null || v === undefined || Number.isNaN(v) ? "-" : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const yuzde = (v, d = 0) => (v === null || v === undefined || Number.isNaN(v) ? "-" : `%${sayi(v * 100, d)}`);
+
+// ---------------------------------------------------------------- değerlendirme yardımcıları
+const SEVIYE = {
+  iyi: { renk: "#166534", zemin: "#DCFCE7", simge: "✅" },
+  orta: { renk: "#92400E", zemin: "#FEF3C7", simge: "⚠️" },
+  zayif: { renk: "#991B1B", zemin: "#FEE2E2", simge: "❌" },
+  bilgi: { renk: "#1E40AF", zemin: "#DBEAFE", simge: "ℹ️" },
+};
+// 0-1 arası başarı skorları (F1, precision, recall): 0,70+ iyi, 0,50-0,70 orta, altı zayıf
+const skorSeviye = (v) => (v == null ? null : v >= 0.7 ? ["iyi", "İyi"] : v >= 0.5 ? ["orta", "Orta"] : ["zayif", "Zayıf"]);
+// ROC-AUC: 0,5 = yazı-tura, 1 = kusursuz ayırt etme
+const aucSeviye = (v) => (v == null ? null : v >= 0.9 ? ["iyi", "Çok iyi"] : v >= 0.8 ? ["iyi", "İyi"] : v >= 0.7 ? ["orta", "Orta"] : ["zayif", "Zayıf"]);
+
+function Rozet({ seviye, metin }) {
+  if (!seviye) return null;
+  const s = SEVIYE[seviye];
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "1px 8px", borderRadius: 99, fontSize: 11,
+      fontWeight: 600, color: s.renk, background: s.zemin, whiteSpace: "nowrap" }}>{s.simge} {metin}</span>
+  );
+}
+function SkorHucre({ v, seviyeFn = skorSeviye, d = 2 }) {
+  const sv = seviyeFn(v);
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <b>{d === 2 ? f2(v) : sayi(v, d)}</b>{sv && <Rozet seviye={sv[0]} metin={sv[1]} />}
+    </span>
+  );
+}
+
+// "Özetle" kutusu: sade dilde sonuç cümleleri [{seviye, metin}]
+function Ozet({ baslik = "Özetle ne gösteriyor?", maddeler }) {
+  return (
+    <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderLeft: "4px solid #185FA5", borderRadius: 8, padding: "12px 16px", marginBottom: 16 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: "#0F172A", marginBottom: 8 }}>📌 {baslik}</div>
+      {maddeler.filter(Boolean).map((m, i) => (
+        <div key={i} style={{ display: "flex", gap: 8, fontSize: 13, color: "#1E293B", lineHeight: 1.55, marginBottom: 6 }}>
+          <span>{SEVIYE[m.seviye || "bilgi"].simge}</span><span>{m.metin}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Açılır "Bu değerler ne anlama geliyor?" sözlüğü
+function Sozluk({ ogeler, baslik = "Bu değerler ne anlama geliyor?" }) {
+  return (
+    <details style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "8px 14px", marginBottom: 16 }}>
+      <summary style={{ cursor: "pointer", fontSize: 12, fontWeight: 600, color: "#92400E" }}>❓ {baslik}</summary>
+      <div style={{ marginTop: 8 }}>
+        {ogeler.map(([ad, aciklama]) => (
+          <div key={ad} style={{ fontSize: 12, color: "#374151", lineHeight: 1.55, marginBottom: 6 }}>
+            <b>{ad}:</b> {aciklama}
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+const ML_SOZLUK = [
+  ["Precision (isabet)", "Sistem \"bu saha kritik\" dediğinde ne sıklıkla haklı çıkıyor? 0,80 = alarm verdiği 10 sahanın 8'i gerçekten kritik çıktı. Düşükse gereksiz saha ziyareti (boşa alarm) çoktur."],
+  ["Recall (yakalama)", "Gerçekte kritik olan sahaların ne kadarını önceden yakalayabildi? 0,50 = gerçek kritiklerin yarısını gördü, yarısını kaçırdı. Düşükse sürpriz kesintiler çoktur."],
+  ["F1 skoru", "İsabet ve yakalamanın dengeli ortalaması; 0 ile 1 arasındadır ve tek sayıda \"genel başarıyı\" verir. Yorum: 0,70 ve üstü iyi ✅, 0,50–0,70 orta ⚠️, 0,50 altı zayıf ❌."],
+  ["ROC-AUC", "Modelin riskli ve risksiz sahaları ne kadar iyi AYIRT ettiği (eşikten bağımsız). 0,5 = yazı-tura kadar, 1,0 = kusursuz. 0,90 üstü çok iyi kabul edilir."],
+  ["PR-AUC", "Kritik vakalar az olduğunda kullanılan ayırt etme ölçüsü; 0–1 arası, yüksek olması iyidir."],
+  ["TP / FP / FN", "TP: doğru yakalanan kritik saha · FP: boşa alarm (kritik dedi ama değildi) · FN: kaçırılan kritik saha."],
+  ["Eşik", "Modelin \"kritik\" demesi için gereken minimum olasılık. Eğitim verisinin bir kısmında en iyi sonucu veren değer seçildi."],
+];
 
 function Yukleniyor({ metin = "Hesaplanıyor..." }) {
   return <div style={{ color: "#64748B", fontSize: 13, padding: 20 }}>⏳ {metin}</div>;
@@ -72,16 +146,20 @@ function Lejant({ ogeler }) {
   );
 }
 
+// Yöntem karşılaştırma tablosu; skor kolonları renkli rozetli, en iyi F1 satırı vurgulu
 function MetrikTablosu({ yontemler, kolonlar }) {
   const enIyiF1 = Math.max(...Object.values(yontemler).map((m) => m.f1 || 0));
+  const rozetli = { precision: skorSeviye, recall: skorSeviye, f1: skorSeviye, roc_auc: aucSeviye, pr_auc: skorSeviye };
   return (
     <table style={{ width: "100%", borderCollapse: "collapse" }}>
-      <thead><tr><th style={TH}>Yöntem</th>{kolonlar.map(([k, ad]) => <th key={k} style={{ ...TH, textAlign: "right" }}>{ad}</th>)}</tr></thead>
+      <thead><tr><th style={TH}>Yöntem</th>{kolonlar.map(([k, ad]) => <th key={k} style={TH}>{ad}</th>)}</tr></thead>
       <tbody>
         {Object.entries(yontemler).map(([ad, m]) => (
           <tr key={ad} style={{ background: m.f1 === enIyiF1 ? "#F0FDF4" : "transparent" }}>
-            <td style={{ ...TD, fontWeight: 500 }}>{ad}</td>
-            {kolonlar.map(([k]) => <td key={k} style={{ ...TD, textAlign: "right", fontWeight: k === "f1" ? 600 : 400 }}>{sayi(m[k])}</td>)}
+            <td style={{ ...TD, fontWeight: 600 }}>{m.f1 === enIyiF1 ? "🏆 " : ""}{ad}</td>
+            {kolonlar.map(([k]) => (
+              <td key={k} style={TD}>{rozetli[k] && m[k] != null ? <SkorHucre v={m[k]} seviyeFn={rozetli[k]} d={2} /> : sayi(m[k])}</td>
+            ))}
           </tr>
         ))}
       </tbody>
@@ -96,53 +174,79 @@ function AkuML() {
   if (!veri) return <Yukleniyor metin="Model eğitiliyor (ilk açılışta 5-20 sn sürebilir)..." />;
   if (veri.hata) return <Hata veri={veri} />;
   const t = veri.tanim;
+  const y = veri.yontemler;
+  const kural = Object.entries(y).find(([ad]) => ad.startsWith("Kural"))?.[1] || {};
+  const ml = Object.entries(y).filter(([ad]) => !ad.startsWith("Kural")).sort((a, b) => (b[1].f1 || 0) - (a[1].f1 || 0));
+  const [enIyiAd, enIyi] = ml[0] || ["", {}];
+  const fark = kural.f1 ? (enIyi.f1 - kural.f1) / kural.f1 : 0;
   const onem = (veri.ozellik_onemi || []).slice(0, 10);
   const maxOnem = Math.max(...onem.map((o) => o.onem), 0.0001);
+  const yuksekRisk = (veri.guncel_risk || []).filter((r) => r.olasilik >= 0.5);
+  const kuralinKacirdigi = yuksekRisk.filter((r) => !r.kural_kritik);
   return (
     <>
+      <Ozet maddeler={[
+        { seviye: "bilgi", metin: <>Soru: <b>Bir sahada elektrik kesildiğinde akü 1 saatten ({t.kritik_dk} dk) önce biter mi?</b> Sistem bunu sahanın geçmiş kesintilerine bakarak önceden tahmin etmeye çalışıyor. Test için {t.test_baslangic} sonrası {veri.test_ornek} gerçek elektrik kesintisi kullanıldı; bunların {veri.test_pozitif} tanesinde (%{sayi((veri.test_pozitif_orani || 0) * 100, 0)}) akü gerçekten 1 saat dayanmadı.</> },
+        { seviye: fark > 0.02 ? "iyi" : fark < -0.02 ? "zayif" : "orta",
+          metin: fark > 0.02
+            ? <>Makine öğrenmesi (<b>{enIyiAd}</b>) bugünkü kuraldan <b>%{sayi(fark * 100, 0)} daha başarılı</b> (F1: kural {f2(kural.f1)} → model {f2(enIyi.f1)}).</>
+            : <>Model ile bugünkü kural benzer başarıda (F1: kural {f2(kural.f1)}, model {f2(enIyi.f1)}).</> },
+        enIyi.precision != null && { seviye: skorSeviye(enIyi.precision)?.[0],
+          metin: <>Model bir sahaya "kritik" dediğinde <b>{yuzde(enIyi.precision)}</b> oranında haklı çıkıyor (10 alarmdan ~{Math.round(enIyi.precision * 10)} tanesi doğru). Gerçek kritik sahaların <b>{yuzde(enIyi.recall)}</b> kadarını önceden yakalıyor{enIyi.recall < 0.6 ? "; geri kalanı hâlâ kaçıyor, bu yüzden kural ile birlikte kullanılmalı" : ""}.</> },
+        enIyi.roc_auc != null && { seviye: aucSeviye(enIyi.roc_auc)?.[0],
+          metin: <>Riskli ve sağlam aküyü ayırt etme gücü (ROC-AUC) <b>{f2(enIyi.roc_auc)}</b>: {enIyi.roc_auc >= 0.9 ? "çok iyi" : enIyi.roc_auc >= 0.8 ? "iyi" : "orta"} düzeyde (0,5 = rastgele tahmin, 1 = kusursuz).</> },
+        onem[0] && { seviye: "bilgi", metin: <>Tahminde en belirleyici bilgi: <b>{onem[0].aciklama.toLowerCase()}</b>{onem[1] ? <>, ardından <b>{onem[1].aciklama.toLowerCase()}</b></> : ""}.</> },
+        kuralinKacirdigi.length > 0 && { seviye: "orta",
+          metin: <>Bugün itibarıyla <b>{kuralinKacirdigi.length} saha</b> modele göre riskli ama mevcut kural "kritik" demiyor: {kuralinKacirdigi.map((r) => r.site_id).join(", ")}. Bunlar öncelikli kontrol edilebilir.</> },
+      ]} />
+      <Sozluk ogeler={ML_SOZLUK} />
       <div style={KUTU}>
-        <div style={BASLIK}>Kural tabanlı yöntem ile makine öğrenmesi karşılaştırması</div>
+        <div style={BASLIK}>Yöntem karşılaştırması (test dönemi)</div>
         <div style={ACIKLAMA}>
-          Soru: Bir sahada <b>bir sonraki enerji kesintisinde</b> backup süresi <b>≤ {t.kritik_dk} dk</b> olacak mı (akü yetecek mi)?
-          Backup'ı bilinen her enerji kesintisi bir örnektir; özellikler yalnız o kesintiden önceki kayıtlardan hesaplanır.
-          Eğitim: {t.veri_araligi[0]} – {t.test_baslangic} ({veri.egitim_ornek} kesinti, {veri.egitim_pozitif} kritik) ·
-          Test: {t.test_baslangic} sonrası ({veri.test_ornek} kesinti, {veri.test_pozitif} kritik, oran %{sayi((veri.test_pozitif_orani || 0) * 100, 1)}).
-          ML karar eşiği eğitim döneminin son %25'inde F1'i en yüksek yapan değerdir (test verisine bakılmaz).
+          Yeşil satır en yüksek F1'e sahip yöntem. Rozetler: ✅ iyi (0,70+), ⚠️ orta (0,50–0,70), ❌ zayıf (0,50 altı); ROC-AUC için ✅ 0,80+.
+          Eğitim: {t.veri_araligi[0]} – {t.test_baslangic} ({veri.egitim_ornek} kesinti, {veri.egitim_pozitif} kritik).
         </div>
-        <MetrikTablosu yontemler={veri.yontemler} kolonlar={[["precision", "Precision"], ["recall", "Recall"], ["f1", "F1"], ["roc_auc", "ROC-AUC"], ["pr_auc", "PR-AUC"], ["tp", "TP"], ["fp", "FP"], ["fn", "FN"], ["esik", "Eşik"]]} />
+        <MetrikTablosu yontemler={y} kolonlar={[["f1", "F1 (genel başarı)"], ["precision", "İsabet"], ["recall", "Yakalama"], ["roc_auc", "ROC-AUC"], ["tp", "Doğru alarm"], ["fp", "Boşa alarm"], ["fn", "Kaçırılan"]]} />
       </div>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
         <div style={{ ...KUTU, flex: "1 1 340px" }}>
-          <div style={BASLIK}>Random Forest – özellik önemi (ilk 10)</div>
+          <div style={BASLIK}>Model neye bakarak karar veriyor?</div>
+          <div style={ACIKLAMA}>Çubuk ne kadar uzunsa, o bilgi tahminde o kadar etkili (Random Forest özellik önemi).</div>
           {onem.map((o) => (
             <div key={o.ozellik} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
               <div style={{ width: 210, fontSize: 11, color: "#374151" }}>{o.aciklama}</div>
               <div style={{ flex: 1, height: 10, background: "#F1F5F9", borderRadius: 3 }}>
                 <div style={{ width: `${(o.onem / maxOnem) * 100}%`, height: "100%", background: RENK.rf, borderRadius: 3 }} />
               </div>
-              <div style={{ width: 40, fontSize: 11, textAlign: "right" }}>{sayi(o.onem)}</div>
+              <div style={{ width: 40, fontSize: 11, textAlign: "right" }}>%{sayi(o.onem * 100, 0)}</div>
             </div>
           ))}
         </div>
-        <div style={{ ...KUTU, flex: "1 1 420px" }}>
-          <div style={BASLIK}>Güncel risk – bugün enerji kesilirse (Random Forest)</div>
-          <div style={ACIKLAMA}>Backup'ın 60 dk veya altında kalma olasılığı en yüksek 20 saha. "Kural" sütunu Akü Takip ekranındaki mevcut kuralın sonucudur; eğim negatifse backup zamanla düşüyor demektir.</div>
+        <div style={{ ...KUTU, flex: "1 1 460px" }}>
+          <div style={BASLIK}>Bugün elektrik kesilse aküsü 1 saatten önce bitebilecek sahalar</div>
+          <div style={ACIKLAMA}>
+            Olasılık: 🔴 %50 ve üstü yüksek risk, 🟠 %30–50 izlenmeli. "Kural" sütunu Akü Takip ekranındaki mevcut kuralın kararıdır.
+            Eğilim ↓ ise sahanın backup süresi zamanla kısalıyor (akü yaşlanıyor).
+          </div>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr>{["Saha", "İl", "Akü", "Olasılık", "Kural", "Son 3 ort. (dk)", "Son backup (dk)", "Eğim (dk/gün)"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Saha", "İl", "Akü", "Risk olasılığı", "Mevcut kural", "Son 3 ort. (dk)", "Son backup (dk)", "Eğilim"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
             <tbody>
               {veri.guncel_risk.map((r) => (
                 <tr key={r.site_id}>
                   <td style={{ ...TD, fontWeight: 600 }}>{r.site_id}</td><td style={TD}>{r.il}</td><td style={TD}>{r.aku_bilgisi}</td>
                   <td style={TD}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span>{r.olasilik >= 0.5 ? "🔴" : r.olasilik >= 0.3 ? "🟠" : "🟢"}</span>
                       <div style={{ width: 60, height: 8, background: "#F1F5F9", borderRadius: 3 }}>
                         <div style={{ width: `${r.olasilik * 100}%`, height: "100%", background: r.olasilik >= 0.5 ? RENK.kirmizi : "#EF9F27", borderRadius: 3 }} />
                       </div>%{sayi(r.olasilik * 100, 0)}
                     </div>
                   </td>
-                  <td style={{ ...TD, color: r.kural_kritik ? RENK.kirmizi : "#94A3B8" }}>{r.kural_kritik ? "Kritik" : "-"}</td>
-                  <td style={TD}>{sayi(r.son3_ort_backup, 1)}</td><td style={TD}>{sayi(r.son_backup, 0)}</td>
-                  <td style={{ ...TD, color: r.backup_egim <= -0.005 ? RENK.kirmizi : "#475569" }}>{Math.abs(r.backup_egim) < 0.005 ? "0" : sayi(r.backup_egim, 2)}</td>
+                  <td style={{ ...TD, color: r.kural_kritik ? RENK.kirmizi : "#94A3B8" }}>{r.kural_kritik ? "Kritik" : "Normal"}</td>
+                  <td style={TD}>{sayi(r.son3_ort_backup, 0)}</td><td style={TD}>{sayi(r.son_backup, 0)}</td>
+                  <td style={{ ...TD, color: r.backup_egim <= -0.005 ? RENK.kirmizi : r.backup_egim >= 0.005 ? "#166534" : "#475569" }}>
+                    {r.backup_egim <= -0.005 ? "↓ kısalıyor" : r.backup_egim >= 0.005 ? "↑ uzuyor" : "→ sabit"}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -186,17 +290,33 @@ function KpiAnomali() {
   const aylar = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
   const gunler = veri.anomali_gunleri.filter((g) => g.tarih.startsWith(yil));
   const p = veri.parametre;
+  const ana = veri.basari["Kayan medyan + robust z"] || {};
+  const yilAnomali = gunler.filter((g) => g.kayan_medyan);
+  const yilOlayli = yilAnomali.filter((g) => g.olay_gunu).length;
+  const sebepSay = {};
+  yilAnomali.forEach((g) => (g.baskin_sebep || "").split(", ").forEach((x) => { const ad = x.replace(/ \(\d+\)$/, ""); if (ad && ad !== "-") sebepSay[ad] = (sebepSay[ad] || 0) + 1; }));
+  const enSik = Object.entries(sebepSay).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => a);
   return (
     <>
       {secim}
+      <Ozet maddeler={[
+        { seviye: "bilgi", metin: <>Soru: <b>Şebekenin "normal" çalışmadığı (trafiğin beklenenden çok düştüğü) günleri sistem kendisi bulabilir mi ve sebebini gösterebilir mi?</b> Grafikte kırmızı halkalar sistemin "bugün olağandışı bir düşüş var" dediği günlerdir.</> },
+        { seviye: skorSeviye(ana.recall)?.[0], metin: <>Gerçek büyük kayıp yaşanan {ana.olay_gunu} günün <b>{ana.dogru} tanesini ({yuzde(ana.recall)})</b> yakaladı. {ana.recall >= 0.85 ? "Büyük olayların neredeyse hiçbiri gözden kaçmıyor." : ""}</> },
+        { seviye: skorSeviye(ana.precision)?.[0], metin: <>Alarm verdiği her 10 günün yaklaşık <b>{Math.round((ana.precision || 0) * 10)} tanesi</b> gerçekten büyük kayıp günü; kalanlar daha küçük ama yine de KPI'yı düşüren kesintilerdir (boşa alarm değil, "küçük olay" sayılabilir).</> },
+        { seviye: skorSeviye(ana.f1)?.[0], metin: <>Genel başarı (F1) <b>{f2(ana.f1)}</b> — {(skorSeviye(ana.f1) || [, ""])[1].toLowerCase()}. Karşılaştırılan diğer yöntemlerden (STL, Isolation Forest) {Object.values(veri.basari).every((m) => (m.f1 || 0) <= (ana.f1 || 0)) ? "daha iyi" : "bazılarından geride"}.</> },
+        { seviye: "bilgi", metin: <>{yil} yılında <b>{yilAnomali.length} anomali günü</b> bulundu{yilAnomali.length ? <>; {yilOlayli} tanesi büyük kayıp günü. En sık sebep: <b>{enSik.join(", ") || "-"}</b></> : ""}. Her günün sebebi alttaki tabloda.</> },
+      ]} />
+      <Sozluk ogeler={[
+        ["Anomali günü", "KPI değeri son 28 günün normal seviyesinin belirgin şekilde altına düştüğü gün (kırmızı halka)."],
+        ["Olay günü", "Kesinti kayıtlarına göre o gün kaybedilen data trafiğinin yılın en yüksek %3'lük diliminde olması. Sistemin doğru alarm verip vermediğini bununla kontrol ediyoruz (gri nokta)."],
+        ["z değeri", "Düşüşün ne kadar olağandışı olduğu. 0 = normal gün; −3,5'in altı = belirgin anomali; −10 gibi değerler çok sert düşüş demek. Ne kadar negatifse o kadar ciddi."],
+        ["İsabet / Yakalama / F1", "İsabet: alarm verilen günlerin ne kadarı gerçek olay. Yakalama: gerçek olayların ne kadarı bulundu. F1: ikisinin dengesi (0,70+ iyi)."],
+        ["Kayan medyan, STL, Isolation Forest", "Üç farklı anomali bulma yöntemi. Kayan medyan sadece geçmiş günlere bakar (her gün canlı kullanılabilir); STL mevsimselliği ayırır; Isolation Forest bir makine öğrenmesi yöntemidir."],
+      ]} />
       <div style={KUTU}>
-        <div style={BASLIK}>{veri.metrik_adi} – {yil} günlük seri ve anomali günleri</div>
-        <div style={ACIKLAMA}>
-          Ana yöntem: her günün değeri önceki {p.rm_pencere} günün medyanıyla karşılaştırılır; farkın robust z-skoru ≤ −{p.rm_z} olan günler
-          kırmızı halkayla işaretlidir (yalnız geçmiş veri kullanılır). Gri noktalar "olay günü"dür: kesinti kayıtlarındaki günlük{" "}
-          {p.kayip_kolon === "data3g" ? "3G" : "4G"} data kaybının en yüksek %{Math.round((1 - p.olay_yuzdelik) * 100)}'lik dilimi (KPI'dan bağımsız doğrulama).
-        </div>
-        <Lejant ogeler={[[veri.metrik_adi, RENK.stl], ["Anomali günü (kayan medyan)", RENK.kirmizi, true], ["Olay günü (yüksek data kaybı)", "#64748B", true]]} />
+        <div style={BASLIK}>{veri.metrik_adi} – {yil} günlük değerler</div>
+        <div style={ACIKLAMA}>Çizgi günlük KPI değeri. 🔴 halka = sistemin bulduğu anomali günü, ⚫ nokta = gerçek büyük kayıp günü (doğrulama için). İkisi üst üste ise doğru tespit.</div>
+        <Lejant ogeler={[[veri.metrik_adi, RENK.stl], ["Anomali günü (sistemin bulduğu)", RENK.kirmizi, true], ["Büyük kayıp günü (gerçek)", "#64748B", true]]} />
         <CizgiGrafik
           seriler={[{ ad: "seri", renk: RENK.stl, kalin: 1.2, noktalar: seri.map((s) => ({ x: gunNo(s.tarih), y: s.deger })) },
             { ad: "olay", renk: "#64748B", cizgisiz: true, nokta: true, noktalar: seri.filter((s) => s.olay_gunu).map((s) => ({ x: gunNo(s.tarih), y: s.deger })) }]}
@@ -204,24 +324,25 @@ function KpiAnomali() {
           xBicim={(v) => aylar[Math.min(11, Math.floor(v / 30.5))]} yBicim={(v) => sayi(v, 3)} />
       </div>
       <div style={KUTU}>
-        <div style={BASLIK}>Yöntem başarısı (tüm dönem, olay günlerine göre)</div>
-        <div style={ACIKLAMA}>STL: haftalık periyot {p.stl_periyot}, trend penceresi {p.stl_trend} gün, z ≤ −{p.stl_z}. Isolation Forest: kontaminasyon %{p.if_kontaminasyon * 100}.</div>
-        <MetrikTablosu yontemler={veri.basari} kolonlar={[["precision", "Precision"], ["recall", "Recall"], ["f1", "F1"], ["tespit", "Tespit edilen gün"], ["olay_gunu", "Olay günü"], ["dogru", "Doğru"]]} />
-        <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>
-          Kayan medyan yönteminin kaçırdığı olay günleri: {veri.kacirilan_olay_gunleri.join(", ") || "yok"}. Olay günü olmayan anomaliler,
-          kaydı düşük kayıp gösteren ama KPI'yı etkileyen kesintilere (ör. ölçüm/raporlama farkları) işaret eder.
+        <div style={BASLIK}>Yöntem karşılaştırması (2024–2026 tüm dönem)</div>
+        <div style={ACIKLAMA}>
+          Kayan medyan: önceki {p.rm_pencere} gün, z ≤ −{p.rm_z}. STL: haftalık periyot {p.stl_periyot}, trend {p.stl_trend} gün, z ≤ −{p.stl_z}. Isolation Forest: kontaminasyon %{p.if_kontaminasyon * 100}.
         </div>
+        <MetrikTablosu yontemler={veri.basari} kolonlar={[["f1", "F1 (genel başarı)"], ["precision", "İsabet"], ["recall", "Yakalama"], ["tespit", "Alarm verilen gün"], ["olay_gunu", "Gerçek olay günü"], ["dogru", "Doğru tespit"]]} />
+        <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>Kayan medyanın kaçırdığı olay günleri: {veri.kacirilan_olay_gunleri.join(", ") || "yok"}.</div>
       </div>
       <div style={KUTU}>
-        <div style={BASLIK}>{yil} anomali günleri ve kesinti eşleştirmesi</div>
+        <div style={BASLIK}>{yil} anomali günleri ve olası sebepleri</div>
+        <div style={ACIKLAMA}>Her satır bir anomali günü; o gün kaç kesinti olduğu, baskın kesinti sebebi ve en çok trafik kaybettiren sahalar.</div>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr>{["Tarih", "Değer", "z (kayan med.)", "Kayan med.", "STL", "IF", "Olay günü", "Kesinti", "Baskın sebep", "En çok kayıp yaşatan sahalar"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Tarih", "KPI değeri", "Düşüş şiddeti", "Kayan med.", "STL", "IF", "Büyük kayıp günü", "Kesinti", "Baskın sebep", "En çok kayıp yaşatan sahalar"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
           <tbody>
             {gunler.map((g) => (
               <tr key={g.tarih}>
-                <td style={TD}>{g.tarih}</td><td style={TD}>{sayi(g.deger)}</td><td style={TD}>{sayi(g.z, 1)}</td>
+                <td style={TD}>{g.tarih}</td><td style={TD}>{sayi(g.deger)}</td>
+                <td style={TD}>{g.z == null ? "-" : g.z <= -10 ? <Rozet seviye="zayif" metin={`Çok sert (${sayi(g.z, 1)})`} /> : g.z <= -3.5 ? <Rozet seviye="orta" metin={`Belirgin (${sayi(g.z, 1)})`} /> : <span style={{ color: "#64748B" }}>Hafif ({sayi(g.z, 1)})</span>}</td>
                 <td style={TD}>{g.kayan_medyan ? "✓" : ""}</td><td style={TD}>{g.stl ? "✓" : ""}</td><td style={TD}>{g.isolation_forest ? "✓" : ""}</td>
-                <td style={{ ...TD, color: g.olay_gunu ? RENK.kirmizi : "#94A3B8" }}>{g.olay_gunu ? "Evet" : "-"}</td>
+                <td style={TD}>{g.olay_gunu ? <Rozet seviye="iyi" metin="Doğrulandı" /> : <span style={{ color: "#94A3B8" }}>Küçük olay</span>}</td>
                 <td style={TD}>{g.kesinti_sayisi}</td><td style={TD}>{g.baskin_sebep}</td><td style={TD}>{g.en_cok_kayip_sahalar}</td>
               </tr>
             ))}
@@ -249,22 +370,40 @@ function Oncelik() {
   if (!veri) return <Yukleniyor />;
   if (veri.hata) return <Hata veri={veri} />;
   const k = veri.karsilastirma;
+  const rho = k.spearman_rho;
+  const enAgir = [...veri.kriterler].sort((a, b) => b.agirlik - a.agirlik);
+  const yukselen = veri.siralama.filter((r) => r.mevcut_sira - r.topsis_sira >= 10).slice(0, 4);
   return (
     <>
+      <Ozet maddeler={[
+        { seviye: "bilgi", metin: <>Soru: <b>Bakım ekibi önce hangi sahaya gitmeli?</b> Bugünkü sistem sadece "kesinti süresi × gelir"e bakıyor. Bu yöntem (AHP + TOPSIS) aynı anda <b>6 kriteri</b> birlikte değerlendirip sahalara 0–1 arası bir öncelik puanı veriyor (1'e yakın = en acil).</> },
+        { seviye: veri.ahp.tutarli ? "iyi" : "zayif", metin: <>Kriter ağırlıkları {veri.ahp.tutarli ? <><b>tutarlı</b> (tutarlılık oranı {sayi(veri.ahp.cr, 3)}; 0,10'un altı kabul edilir)</> : <><b>tutarsız</b> (oran {sayi(veri.ahp.cr, 3)} ≥ 0,10) — karşılaştırmalar gözden geçirilmeli</>}. En ağır kriterler: <b>{enAgir.slice(0, 3).map((x) => `${x.ad} (%${sayi(x.agirlik * 100, 0)})`).join(", ")}</b>.</> },
+        { seviye: "bilgi", metin: <>İki yöntemin sıralaması <b>{rho >= 0.8 ? "büyük ölçüde aynı" : rho >= 0.6 ? "benzer ama belirgin farklarla" : "oldukça farklı"}</b> (benzerlik {f2(rho)}; 1 = birebir aynı). İlk 10 sahanın <b>{k.ilk10_ortak} tanesi</b> ortak.</> },
+        yukselen.length > 0 && { seviye: "orta", metin: <>Bugünkü yöntemin geride bıraktığı ama çok kriterli değerlendirmede öne çıkan sahalar: <b>{yukselen.map((r) => `${r.site_id} (${r.mevcut_sira}. → ${r.topsis_sira}.)`).join(", ")}</b>. Bunlar düşük gelirli olsa da sık kesilen, trafik kaybı yüksek veya aküsü zayıf sahalar.</> },
+      ]} />
+      <Sozluk ogeler={[
+        ["TOPSIS puanı", "0 ile 1 arası öncelik puanı. 1'e ne kadar yakınsa saha \"en kötü durumdaki ideal sahaya\" o kadar yakın, yani o kadar acil."],
+        ["AHP", "Kriterlerin birbirine göre önemini ikili karşılaştırmayla (ör. \"gelir, SPOF'tan 3 kat önemli\") belirleyip ağırlığa çeviren yöntem."],
+        ["Tutarlılık oranı (CR)", "İkili karşılaştırmaların kendi içinde mantıklı olup olmadığı. 0,10'un altı ✅ tutarlı."],
+        ["Fayda / Maliyet", "Fayda: değer arttıkça öncelik artar (ör. gelir). Maliyet: değer AZALDIKÇA öncelik artar (ör. ortalama backup kısaysa saha daha riskli)."],
+        ["Spearman benzerliği", "İki sıralamanın ne kadar benzediği; 1 = aynı sıra, 0 = ilişkisiz."],
+        ["Mevcut sıra (kırmızı)", "Sahanın bugünkü yöntemdeki sırası. Kırmızı ise iki yöntem arasında 10 sıradan fazla fark var."],
+      ]} />
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
         <div style={{ ...KUTU, flex: "1 1 380px" }}>
-          <div style={BASLIK}>Kriter ağırlıkları ({veri.agirlik_kaynagi === "AHP" ? "AHP" : "kullanıcı tanımlı"})</div>
+          <div style={BASLIK}>Kriter ağırlıkları</div>
           <div style={ACIKLAMA}>
-            AHP ikili karşılaştırma matrisi: λmax = {sayi(veri.ahp.lambda_max)}, CI = {sayi(veri.ahp.ci, 4)}, CR = {sayi(veri.ahp.cr, 4)}
-            {veri.ahp.tutarli ? " (CR < 0,10: tutarlı)" : " (CR ≥ 0,10: tutarsız)"}. Ağırlıkları değiştirip yeniden sıralayabilirsiniz.
+            {veri.ahp.tutarli ? <Rozet seviye="iyi" metin={`Tutarlı (CR ${sayi(veri.ahp.cr, 3)})`} /> : <Rozet seviye="zayif" metin={`Tutarsız (CR ${sayi(veri.ahp.cr, 3)})`} />}
+            {" "}Ağırlıkları değiştirip "Ağırlıklarla sırala"ya basarak farklı senaryoları deneyebilirsiniz.
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr>{["Kriter", "Yön", "AHP ağırlığı", "Kullanılan"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Kriter", "Etki yönü", "AHP ağırlığı", "Kullanılan"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
             <tbody>
               {veri.kriterler.map((kr, i) => (
                 <tr key={kr.kriter}>
-                  <td style={TD}>{kr.ad}</td><td style={{ ...TD, color: kr.yon === "fayda" ? "#2E6B0E" : "#9B1C1C" }}>{kr.yon}</td>
-                  <td style={TD}>{sayi(kr.ahp_agirlik, 3)}</td>
+                  <td style={TD}>{kr.ad}</td>
+                  <td style={{ ...TD, color: kr.yon === "fayda" ? "#166534" : "#991B1B" }}>{kr.yon === "fayda" ? "↑ arttıkça acil" : "↓ azaldıkça acil"}</td>
+                  <td style={TD}>%{sayi(kr.ahp_agirlik * 100, 1)}</td>
                   <td style={TD}>
                     <input type="number" step="0.01" min="0" value={agirlik?.[i] ?? ""} style={{ width: 70, padding: "2px 6px", border: "1px solid #E2E8F0", borderRadius: 4, fontSize: 12 }}
                       onChange={(e) => setAgirlik((a) => a.map((v, j) => (j === i ? Number(e.target.value) : v)))} />
@@ -279,37 +418,39 @@ function Oncelik() {
           </div>
         </div>
         <div style={{ ...KUTU, flex: "1 1 300px" }}>
-          <div style={BASLIK}>Mevcut yöntemle karşılaştırma ({veri.yil})</div>
-          <div style={ACIKLAMA}>Mevcut sistem: Σ AĞIRLIK (kesinti saati × gelir). TOPSIS: 6 kriter birlikte.</div>
-          <div style={{ fontSize: 13, lineHeight: 1.9 }}>
-            Spearman sıra korelasyonu: <b>{sayi(k.spearman_rho)}</b><br />
+          <div style={BASLIK}>Bugünkü yöntemle karşılaştırma ({veri.yil})</div>
+          <div style={{ fontSize: 13, lineHeight: 2 }}>
+            Sıralama benzerliği: <Rozet seviye="bilgi" metin={f2(rho)} /> {rho >= 0.8 ? "büyük ölçüde aynı" : rho >= 0.6 ? "benzer, belirgin farklarla" : "farklı"}<br />
             İlk 10'da ortak saha: <b>{k.ilk10_ortak} / 10</b><br />
-            Yalnız TOPSIS ilk 10: {k.sadece_topsis_ilk10.join(", ") || "-"}<br />
-            Yalnız mevcut ilk 10: {k.sadece_mevcut_ilk10.join(", ") || "-"}
+            Sadece yeni yöntemin ilk 10'unda: {k.sadece_topsis_ilk10.join(", ") || "-"}<br />
+            Sadece bugünkü yöntemin ilk 10'unda: {k.sadece_mevcut_ilk10.join(", ") || "-"}
           </div>
         </div>
       </div>
       <div style={KUTU}>
-        <div style={BASLIK}>TOPSIS bakım öncelik sıralaması (ilk 25 / {veri.saha_sayisi} saha)</div>
+        <div style={BASLIK}>Bakım öncelik sıralaması (ilk 25 / {veri.saha_sayisi} saha)</div>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr>{["TOPSIS sıra", "Mevcut sıra", "Saha", "İl", "Skor", "Gelir", "SPOF", "Kesinti", "Süre (sa)", "Ort. backup (dk)", "Data kaybı (MB)"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Yeni sıra", "Bugünkü sıra", "Saha", "İl", "Öncelik puanı", "Gelir", "SPOF", "Kesinti", "Süre (sa)", "Ort. backup (dk)", "Data kaybı (MB)"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
           <tbody>
-            {veri.siralama.map((r) => (
-              <tr key={r.site_id}>
-                <td style={{ ...TD, fontWeight: 600 }}>{r.topsis_sira}</td>
-                <td style={{ ...TD, color: Math.abs(r.mevcut_sira - r.topsis_sira) >= 10 ? RENK.kirmizi : "#475569" }}>{r.mevcut_sira}</td>
-                <td style={{ ...TD, fontWeight: 600 }}>{r.site_id}</td><td style={TD}>{r.il}</td>
-                <td style={TD}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <div style={{ width: 60, height: 8, background: "#F1F5F9", borderRadius: 3 }}>
-                      <div style={{ width: `${r.topsis * 100}%`, height: "100%", background: RENK.stl, borderRadius: 3 }} />
-                    </div>{sayi(r.topsis, 3)}
-                  </div>
-                </td>
-                <td style={TD}>{sayi(r.gelir, 0)}</td><td style={TD}>{r.spof}</td><td style={TD}>{r.kesinti_sayisi}</td>
-                <td style={TD}>{sayi(r.kesinti_saat, 1)}</td><td style={TD}>{sayi(r.ort_backup_dk, 0)}</td><td style={TD}>{sayi(r.data_kayip_mb, 0)}</td>
-              </tr>
-            ))}
+            {veri.siralama.map((r) => {
+              const fark = r.mevcut_sira - r.topsis_sira;
+              return (
+                <tr key={r.site_id}>
+                  <td style={{ ...TD, fontWeight: 600 }}>{r.topsis_sira}</td>
+                  <td style={{ ...TD, color: Math.abs(fark) >= 10 ? RENK.kirmizi : "#475569" }}>{r.mevcut_sira} {fark >= 10 ? "⬆" : fark <= -10 ? "⬇" : ""}</td>
+                  <td style={{ ...TD, fontWeight: 600 }}>{r.site_id}</td><td style={TD}>{r.il}</td>
+                  <td style={TD}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ width: 60, height: 8, background: "#F1F5F9", borderRadius: 3 }}>
+                        <div style={{ width: `${r.topsis * 100}%`, height: "100%", background: RENK.stl, borderRadius: 3 }} />
+                      </div>{sayi(r.topsis, 2)}
+                    </div>
+                  </td>
+                  <td style={TD}>{sayi(r.gelir, 0)}</td><td style={TD}>{r.spof}</td><td style={TD}>{r.kesinti_sayisi}</td>
+                  <td style={TD}>{sayi(r.kesinti_saat, 1)}</td><td style={TD}>{sayi(r.ort_backup_dk, 0)}</td><td style={TD}>{sayi(r.data_kayip_mb, 0)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -324,65 +465,95 @@ function Deneyler() {
   if (!veri) return <Yukleniyor />;
   if (veri.hata) return <Hata veri={veri} />;
   const g = veri.gurultu, p = veri.performans;
+  const gs = g?.sonuclar || [];
+  const ilk = gs[0] || {}, son = gs[gs.length - 1] || {};
+  const kayip = (a, b) => (a ? (a - b) / a : 0);
+  const rfKayip = kayip(ilk.rf_f1, son.rf_f1), lrKayip = kayip(ilk.lr_f1, son.lr_f1), kuralKayip = kayip(ilk.kural_f1, son.kural_f1);
+  const yazmaSon = p?.yazma?.[p.yazma.length - 1];
+  const sure = (sn) => (sn >= 120 ? `${sayi(sn / 60, 1)} dakika` : `${sayi(sn, sn < 1 ? 2 : 1)} saniye`);
+  const algIlk = p?.algoritmalar?.[0], algSon = p?.algoritmalar?.[p.algoritmalar.length - 1];
   return (
     <>
       {g && (
-        <div style={KUTU}>
-          <div style={BASLIK}>Gürültü ve dayanıklılık testi</div>
-          <div style={ACIKLAMA}>{g.aciklama} Her oran için {g.tekrar} tekrar ortalaması. Test dönemi: {g.test_baslangic} sonrası. ({g.olusturma})</div>
-          <Lejant ogeler={[["Kural tabanlı", RENK.kural], ["Lojistik Regresyon", RENK.lr], ["Random Forest", RENK.rf]]} />
-          <CizgiGrafik xEtiket="Hatalı kayıt oranı (%)" yEtiket="Test F1" xTikler={g.sonuclar.map((s) => s.hata_orani * 100)}
-            xBicim={(v) => `%${Math.round(v)}`} yBicim={(v) => sayi(v, 2)}
-            seriler={[["kural", RENK.kural], ["lr", RENK.lr], ["rf", RENK.rf]].map(([k, renk]) => ({
-              ad: k, renk, nokta: true, kalin: 2, noktalar: g.sonuclar.map((s) => ({ x: s.hata_orani * 100, y: s[`${k}_f1`] })) }))} />
-          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
-            <thead><tr>{["Hata oranı", "Kural F1", "LR F1", "RF F1"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
-            <tbody>
-              {g.sonuclar.map((s) => (
-                <tr key={s.hata_orani}>
-                  <td style={TD}>%{sayi(s.hata_orani * 100, 0)}</td>
-                  <td style={TD}>{sayi(s.kural_f1)} ± {sayi(s.kural_std)}</td>
-                  <td style={TD}>{sayi(s.lr_f1)} ± {sayi(s.lr_std)}</td>
-                  <td style={TD}>{sayi(s.rf_f1)} ± {sayi(s.rf_std)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <Ozet baslik="Gürültü testi: veri hatalı olursa sistem ne kadar dayanır?" maddeler={[
+            { seviye: "bilgi", metin: <>Gerçek hayatta kayıtlarda hata olur (mains alarmı gelmez, saat kayar, kesinti yanlış sebeple girilir, sahte anlık alarm düşer). Bu test geçmiş kayıtların <b>%0'dan %30'a kadarını bilerek bozup</b> akü tahmininin başarısının nasıl değiştiğini ölçüyor.</> },
+            { seviye: rfKayip <= 0.15 ? "iyi" : rfKayip <= 0.3 ? "orta" : "zayif", metin: <>Random Forest: hatasız veride F1 <b>{f2(ilk.rf_f1)}</b>, kayıtların %30'u hatalıyken <b>{f2(son.rf_f1)}</b> → başarısında yalnızca <b>%{sayi(rfKayip * 100, 0)}</b> düşüş var. {rfKayip <= 0.15 ? "Kirli veriye karşı dayanıklı." : ""}</> },
+            { seviye: lrKayip <= 0.15 ? "iyi" : lrKayip <= 0.3 ? "orta" : "zayif", metin: <>Lojistik Regresyon daha hassas: F1 {f2(ilk.lr_f1)} → {f2(son.lr_f1)} (%{sayi(lrKayip * 100, 0)} kayıp).</> },
+            { seviye: "bilgi", metin: <>Mevcut kural tabanlı yöntem hemen hemen sabit kalıyor ({f2(ilk.kural_f1)} → {f2(son.kural_f1)}, %{sayi(Math.abs(kuralKayip) * 100, 0)} {kuralKayip >= 0 ? "kayıp" : "artış"}); basit kurallar gürültüden az etkilenir ama başlangıç başarısı düşüktür.</> },
+            (() => {
+              const geride = gs.filter((x) => x.rf_f1 < x.kural_f1);
+              const ustun = gs.length - geride.length;
+              return { seviye: geride.length === 0 ? "iyi" : geride.length <= 2 ? "orta" : "zayif",
+                metin: geride.length === 0
+                  ? <>Sonuç: test edilen tüm hata oranlarında Random Forest bugünkü kuraldan <b>daha başarılı</b>.</>
+                  : <>Sonuç: {gs.length} hata oranının <b>{ustun} tanesinde</b> Random Forest kuraldan daha başarılı; {geride.map((x) => `%${Math.round(x.hata_orani * 100)}`).join(", ")} hata oranında kural az farkla öne geçiyor. Veri çok kirlendikçe iki yöntem birbirine yaklaşıyor.</> };
+            })(),
+          ]} />
+          <div style={KUTU}>
+            <div style={BASLIK}>Hatalı kayıt oranına göre başarı (F1)</div>
+            <div style={ACIKLAMA}>Çizgi ne kadar yatay kalırsa yöntem o kadar dayanıklı. Yukarıda olmak daha başarılı demek. Her nokta {g.tekrar} tekrarın ortalaması.</div>
+            <Lejant ogeler={[["Kural tabanlı (bugünkü)", RENK.kural], ["Lojistik Regresyon", RENK.lr], ["Random Forest", RENK.rf]]} />
+            <CizgiGrafik xEtiket="Hatalı kayıt oranı (%)" yEtiket="F1 (genel başarı)" xTikler={gs.map((s) => s.hata_orani * 100)}
+              xBicim={(v) => `%${Math.round(v)}`} yBicim={(v) => sayi(v, 2)}
+              seriler={[["kural", RENK.kural], ["lr", RENK.lr], ["rf", RENK.rf]].map(([k, renk]) => ({
+                ad: k, renk, nokta: true, kalin: 2, noktalar: gs.map((s) => ({ x: s.hata_orani * 100, y: s[`${k}_f1`] })) }))} />
+            <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
+              <thead><tr>{["Hatalı kayıt", "Kural F1", "Lojistik Regresyon F1", "Random Forest F1"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+              <tbody>
+                {gs.map((s) => (
+                  <tr key={s.hata_orani}>
+                    <td style={TD}>%{sayi(s.hata_orani * 100, 0)}</td>
+                    <td style={TD}><SkorHucre v={s.kural_f1} /> <span style={{ color: "#94A3B8" }}>± {f2(s.kural_std)}</span></td>
+                    <td style={TD}><SkorHucre v={s.lr_f1} /> <span style={{ color: "#94A3B8" }}>± {f2(s.lr_std)}</span></td>
+                    <td style={TD}><SkorHucre v={s.rf_f1} /> <span style={{ color: "#94A3B8" }}>± {f2(s.rf_std)}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>"±" değeri tekrarlar arasındaki oynamadır; küçükse sonuç kararlıdır.</div>
+          </div>
+        </>
       )}
       {p && (
         <>
+          <Ozet baslik="Performans: sistem ne kadar hızlı?" maddeler={[
+            yazmaSon && { seviye: "iyi", metin: <>{sayi(yazmaSon.satir, 0)} satırı uzak veritabanına (Supabase) tek tek yazmak yaklaşık <b>{sure(yazmaSon.tek_tek_uzak_sn)}</b> sürerken, paketli yazma ile <b>{sure(yazmaSon.paketli_uzak_sn)}</b> sürüyor → <b>{sayi(yazmaSon.hizlanma_uzak, 0)} kat hızlı</b>. AVB yıllık dosyası bu sayede 5 dakikalık sunucu sınırına takılmadan yükleniyor.</> },
+            algIlk && algSon && { seviye: "iyi", metin: <>Saha sayısı {algIlk.saha}'tan {algSon.saha}'a (4 kat) çıktığında akü modeli hazırlığı {sayi(algIlk.aku_ml_veri_seti_sn, 1)} sn → {sayi(algSon.aku_ml_veri_seti_sn, 1)} sn; süre saha sayısıyla <b>doğrusal</b> artıyor (patlama yok). TOPSIS sıralaması her durumda saniyenin çok altında.</> },
+            { seviye: "bilgi", metin: <>Not: "uzak" süreler yerel ölçüm + her sunucu gidiş-dönüşü için {p.rtt_ms} ms gecikme varsayımıyla hesaplanmıştır.</> },
+          ]} />
           <div style={KUTU}>
-            <div style={BASLIK}>Performans – veritabanına yazma (satır satır / paketli)</div>
-            <div style={ACIKLAMA}>{p.aciklama} ({p.olusturma})</div>
+            <div style={BASLIK}>Veritabanına yazma süresi</div>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr>{["Satır", "Satır satır yerel (sn)", "Paketli yerel (sn)", `Satır satır uzak (sn, RTT ${p.rtt_ms} ms)`, "Paketli uzak (sn)", "Gidiş-dönüş", "Hızlanma (uzak)"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Satır sayısı", "Tek tek (uzak DB)", "Paketli (uzak DB)", "Hızlanma", "Sunucu gidiş-dönüşü", "Tek tek (yerel)", "Paketli (yerel)"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
               <tbody>
                 {p.yazma.map((r) => (
                   <tr key={r.satir}>
-                    <td style={TD}>{sayi(r.satir, 0)}</td><td style={TD}>{sayi(r.tek_tek_yerel_sn)}</td><td style={TD}>{sayi(r.paketli_yerel_sn)}</td>
-                    <td style={TD}>{sayi(r.tek_tek_uzak_sn, 1)}</td><td style={TD}>{sayi(r.paketli_uzak_sn, 2)}</td>
+                    <td style={TD}>{sayi(r.satir, 0)}</td>
+                    <td style={{ ...TD, color: RENK.kirmizi }}>{sure(r.tek_tek_uzak_sn)}</td>
+                    <td style={{ ...TD, color: "#166534", fontWeight: 600 }}>{sure(r.paketli_uzak_sn)}</td>
+                    <td style={TD}><Rozet seviye="iyi" metin={`${sayi(r.hizlanma_uzak, 0)} kat`} /></td>
                     <td style={TD}>{sayi(r.gidis_donus_tek_tek, 0)} → {sayi(r.gidis_donus_paketli, 0)}</td>
-                    <td style={{ ...TD, fontWeight: 600, color: "#2E6B0E" }}>{sayi(r.hizlanma_uzak, 0)}×</td>
+                    <td style={TD}>{sayi(r.tek_tek_yerel_sn, 2)} sn</td><td style={TD}>{sayi(r.paketli_yerel_sn, 2)} sn</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <div style={KUTU}>
-            <div style={BASLIK}>Performans – analiz algoritmalarının ölçeklenmesi</div>
+            <div style={BASLIK}>Analizlerin saha sayısı arttıkça süresi</div>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr>{["Saha", "Kesinti satırı", "ML örnek", "ML veri seti (sn)", "ML eğitim+test (sn)", "TOPSIS (sn)"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Saha", "Kesinti satırı", "Akü modeli örnek", "Akü modeli hazırlık", "Akü modeli eğitim+test", "TOPSIS"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
               <tbody>
                 {p.algoritmalar.map((r) => (
                   <tr key={r.saha}>
                     <td style={TD}>{r.saha}</td><td style={TD}>{sayi(r.kesinti_satiri, 0)}</td><td style={TD}>{sayi(r.aku_ml_ornek, 0)}</td>
-                    <td style={TD}>{sayi(r.aku_ml_veri_seti_sn, 2)}</td><td style={TD}>{sayi(r.aku_ml_egitim_test_sn, 2)}</td><td style={TD}>{sayi(r.topsis_sn, 3)}</td>
+                    <td style={TD}>{sayi(r.aku_ml_veri_seti_sn, 1)} sn</td><td style={TD}>{sayi(r.aku_ml_egitim_test_sn, 1)} sn</td><td style={TD}>{sayi(r.topsis_sn, 3)} sn</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>KPI anomali tespiti ({p.kpi_gun_sayisi} gün): {sayi(p.kpi_anomali_sn)} sn.</div>
+            <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>KPI anomali tespiti ({p.kpi_gun_sayisi} gün): {sayi(p.kpi_anomali_sn, 2)} sn. Ölçüm tarihi: {p.olusturma}.</div>
           </div>
         </>
       )}
@@ -396,11 +567,16 @@ export default function AkademikAnaliz() {
   const [sekme, setSekme] = useState("ml");
   return (
     <div style={{ fontFamily: "Segoe UI, sans-serif" }}>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
         {SEKMELER.map(([id, ad]) => (
           <button key={id} onClick={() => setSekme(id)} style={{ padding: "7px 14px", borderRadius: 6, fontSize: 12, cursor: "pointer",
             border: "1px solid #E2E8F0", background: sekme === id ? "#185FA5" : "#fff", color: sekme === id ? "#fff" : "#374151", fontWeight: sekme === id ? 600 : 400 }}>{ad}</button>
         ))}
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", fontSize: 11, color: "#64748B", marginBottom: 16 }}>
+        Renk rehberi:
+        <Rozet seviye="iyi" metin="İyi / olumlu" /><Rozet seviye="orta" metin="Orta / dikkat" /><Rozet seviye="zayif" metin="Zayıf / olumsuz" /><Rozet seviye="bilgi" metin="Bilgi" />
+        <span>· Başarı skorları 0–1 arasıdır; 1'e yaklaştıkça iyidir.</span>
       </div>
       {sekme === "ml" && <AkuML />}
       {sekme === "anomali" && <KpiAnomali />}
