@@ -840,9 +840,16 @@ def revize_disinda_kalanlari_sil(df: pd.DataFrame, yil: int, haftalar: list = No
         )
     else:
         cursor.execute("SELECT id, site_id, tarih FROM kesintiler WHERE yil = ?", (yil,))
+    # Silme kapsamı revize dosyasının TARİH ARALIĞIYLA da sınırlanır: revizenin son
+    # tarihinden SONRA günlük data ile eklenmiş kayıtlar (ör. revize 08.12'de bitiyor,
+    # 09-11.12 günlük yüklenmiş; aynı hafta W50) "revizede yok" sayılıp silinmez.
+    # Revizenin ilk tarihinden önceki kayıtlar da korunur (kısmi dönem dosyası).
+    tarihler = sorted(t for _, t in revizedeki)
+    ilk_tarih, son_tarih = (tarihler[0], tarihler[-1]) if tarihler else (None, None)
     silinecek_idler = [
         r['id'] for r in cursor.fetchall()
         if (str(r['site_id']).strip(), str(r['tarih'])[:10]) not in revizedeki
+        and ilk_tarih is not None and ilk_tarih <= str(r['tarih'])[:10] <= son_tarih
     ]
     if silinecek_idler:
         cursor.executemany("DELETE FROM kesintiler WHERE id = ?", [(i,) for i in silinecek_idler])
