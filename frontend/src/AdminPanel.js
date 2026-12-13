@@ -167,8 +167,8 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
   const kullaniciEkle = async () => {
     setEkleHata(""); setEkleMesaj("");
-    if (!yeniKadi || !yeniAdSoyad || !yeniMail) {
-      setEkleHata("Tüm alanlar zorunlu");
+    if (!yeniKadi || !yeniMail) {
+      setEkleHata("Kullanıcı adı ve mail adresi zorunlu");
       return;
     }
     try {
@@ -514,7 +514,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                 style={{ width: "100%", padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, boxSizing: "border-box" }} />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Ad Soyad</div>
+              <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Ad Soyad (isteğe bağlı)</div>
               <input value={yeniAdSoyad} onChange={e => setYeniAdSoyad(e.target.value)}
                 placeholder="Ad Soyad"
                 style={{ width: "100%", padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, boxSizing: "border-box" }} />

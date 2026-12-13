@@ -2905,7 +2905,7 @@ def kullanici_ekle(data: dict):
             INSERT INTO kullanicilar (kullanici_adi, sifre_hash, ad_soyad, mail, rol)
             VALUES (?, ?, ?, ?, ?)
         """, (kullanici_adi, bcrypt.hashpw(yeni_sifre.encode('utf-8'), bcrypt.gensalt()).decode('utf-8'),
-              data.get('ad_soyad'), mail, rol))
+              (data.get('ad_soyad') or '').strip() or kullanici_adi, mail, rol))
         konu, govde = _sifre_maili(kullanici_adi, yeni_sifre, yeni_hesap=True)
         if not _mail_gonder(mail, konu, govde):
             conn.rollback()
