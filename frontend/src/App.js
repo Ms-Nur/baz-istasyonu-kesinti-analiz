@@ -170,7 +170,10 @@ function App() {
     return { durum: "zaman_asimi" };
   };
 
+  // Veriler girişten SONRA yüklenir (kullanici değişince tekrar çalışır); önceden
+  // sayfa açılışında token yokken bir kez çalışıp boş kalıyordu.
   useEffect(() => {
+    if (!kullanici) return;
     const istatistikGetir = async () => {
       try {
         const res = await authFetch(`${API}/istatistik`);
@@ -207,7 +210,7 @@ function App() {
   avbGetir();
   yillarGetir();
   // eslint-disable-next-line react-hooks/exhaustive-deps
- }, []);
+ }, [kullanici]);
   const yillarGetir = async () => {
     try {
       const res = await authFetch(`${API}/karsilastirma/yillar`);
