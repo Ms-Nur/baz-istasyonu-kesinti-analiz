@@ -342,7 +342,7 @@ def hhmm(x):
     return x.strftime('%H:%M') if x else ''
 
 
-def revize_satirlari(olaylar, mains_ek):
+def revize_satirlari(olaylar, mains_ek, bas_gun=None, son_gun=None):
     """Olaylardan 'Tüm Kesintiler' satırlarını (Proje 1 kolonlarıyla) üretir."""
     il_mains = defaultdict(lambda: [0.0, set()])
     for e in olaylar:
@@ -366,6 +366,8 @@ def revize_satirlari(olaylar, mains_ek):
         if e['mains'] and any(t['tek'] == '5G' for t in e['tek']):
             g3 = min(t['bas'] for t in e['tek'] if t['tek'] in ('2G', '3G')).strftime('%H:%M')
         for gun, pb, pbit in gun_parcala(e['bas'], e['bit']):
+            if (bas_gun and gun < bas_gun) or (son_gun and gun > son_gun):
+                continue  # revize döneminin son gününü (ör. 31.12 / 08.12) aşan kesinti 23:59:59'da kesilir
             sure = (pbit - pb).total_seconds()
             mt = il_mains.get((s['il'], gun), [0, set()])
             rows.append(dict(
@@ -549,7 +551,7 @@ def cluster_dagilim_yaz(ws):
 
 
 def revize_yaz(yol, olaylar, mains_ek, bas_gun, son_gun):
-    rows, top_ag = revize_satirlari(olaylar, mains_ek)
+    rows, top_ag = revize_satirlari(olaylar, mains_ek, bas_gun=bas_gun, son_gun=son_gun)
     wb = Workbook(); wb.remove(wb.active)
     saha_bilgileri_yaz(wb.create_sheet('Saha Bilgileri'))
     avb_yaz(wb.create_sheet('AVB'), olaylar, bas_gun, son_gun)

@@ -768,7 +768,7 @@ function App() {
             {revizeYuklemeDurum && (
               <div style={{ marginTop: 8, fontSize: 12, color: revizeYuklemeDurum.basarili ? "#16A34A" : "#DC2626" }}>
                 {revizeYuklemeDurum.basarili
-                  ? `${revizeYuklemeDurum.yil ? revizeYuklemeDurum.yil + " — " : ""}Eklenen: ${revizeYuklemeDurum.eklenen}, Güncellenen: ${revizeYuklemeDurum.guncellenen}`
+                  ? `${revizeYuklemeDurum.yil ? revizeYuklemeDurum.yil + " — " : ""}Eklenen: ${revizeYuklemeDurum.eklenen}, Güncellenen: ${revizeYuklemeDurum.guncellenen}${revizeYuklemeDurum.birlestirilen ? `, Aynı saha-gün (en uzun kesinti kaldı): ${revizeYuklemeDurum.birlestirilen}` : ""}${revizeYuklemeDurum.silinen ? `, Revizede olmadığı için silinen: ${revizeYuklemeDurum.silinen}` : ""}`
                   : `Hata: ${revizeYuklemeDurum.hata}`}
               </div>
             )}

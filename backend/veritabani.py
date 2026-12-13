@@ -465,16 +465,23 @@ def _sayi_veya_none(v):
 def veri_kaydet(sonuc_df: pd.DataFrame) -> dict:
     """
     excel_motor.sayfa1_oku() çıktısını veritabanına ekler.
-    Aynı kayıt (site_id+tarih+kesinti_baslangic+problem_turu) varsa atlanır.
+    Veritabanında saha + gün başına tek satır tutulur. Kural: aynı saha aynı gün birden
+    fazla kesinti varsa KESİNTİ SÜRESİ EN UZUN olan kalır (dosya içinde ve DB'deki
+    mevcut kayda karşı); daha kısa olan atlanır.
     """
     conn = baglanti_olustur()
     cursor = conn.cursor()
 
     eklenen = 0
     atlanan = 0
+    degistirilen = 0
     simdi = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    # Dosya içinde aynı saha-gün için en uzun kesinti önce yazılsın (kısalar çakışıp atlanır)
+    sonuc_df = sonuc_df.assign(_sure=pd.to_numeric(sonuc_df.get('kesinti_sure_saat'), errors='coerce').fillna(0)) \
+        .sort_values('_sure', ascending=False, kind='stable').drop(columns=['_sure'])
 
     for _, satir in sonuc_df.iterrows():
+      for _deneme in range(2):
         try:
             _t_parsed = guvenli_tarih_parse(satir.get('tarih', '')) if satir.get('tarih') else pd.NaT
             _yil_parsed = None if pd.isna(_t_parsed) else _t_parsed.year
@@ -517,12 +524,24 @@ def veri_kaydet(sonuc_df: pd.DataFrame) -> dict:
                 simdi, _yil_parsed
             ))
             eklenen += 1
+            break
         except psycopg2.IntegrityError:
+            # Aynı saha-gün DB'de var: yeni kesinti daha uzunsa eskisinin yerine geçer
+            yeni = pd.to_numeric(satir.get('kesinti_sure_saat'), errors='coerce')
+            cursor.execute("SELECT id, kesinti_sure_saat FROM kesintiler WHERE site_id=? AND tarih=?",
+                           (satir.get('site_id', ''), str(satir.get('tarih', ''))[:10]))
+            mevcut = cursor.fetchone()
+            if _deneme == 0 and mevcut and pd.notna(yeni) and float(yeni) > float(mevcut['kesinti_sure_saat'] or 0):
+                cursor.execute("DELETE FROM kesintiler WHERE id=?", (mevcut['id'],))
+                degistirilen += 1
+                eklenen -= 1  # döngüde tekrar eklenince sayaç düzelir (net: değiştirildi)
+                continue
             atlanan += 1
+            break
 
     conn.commit()
     conn.close()
-    return {'eklenen': eklenen, 'atlanan': atlanan}
+    return {'eklenen': eklenen, 'atlanan': atlanan, 'degistirilen': degistirilen}
 
 
 def data_lost_guncelle(data_lost_sozluk: dict) -> int:
@@ -948,8 +967,12 @@ def revize_df_upsert(sonuc_df: pd.DataFrame, yil_varsayilan: int = 2026) -> dict
             set_parcalari.append(f"{k}=excluded.{k}")
     set_ifadesi = ", ".join(set_parcalari)
 
-    # Satırları hazırla ve (site_id, tarih) bazında dedup et (son görülen satır kazanır).
+    # Satırları hazırla ve (site_id, tarih) bazında dedup et. Kural: aynı saha aynı gün
+    # birden fazla satır varsa KESİNTİ SÜRESİ EN UZUN olan kalır, diğerleri alınmaz
+    # (veritabanında saha+gün başına tek satır tutulur).
     satir_sozlugu = {}
+    sure_sozlugu = {}
+    birlestirilen = 0
     for _, satir in sonuc_df.iterrows():
         # guvenli_tarih_parse: önce ISO (Excel native date) format dayfirst'süz denenir,
         # sadece belirsiz serbest metin ise (ör. '11/09/2026' = 11 Eylül) dayfirst=True'ya
@@ -1001,11 +1024,21 @@ def revize_df_upsert(sonuc_df: pd.DataFrame, yil_varsayilan: int = 2026) -> dict
             degerler.append(v)
 
         anahtar = (satir.get('site_id'), tarih_str)
+        try:
+            sure = float(satir.get('kesinti_sure_saat'))
+            sure = sure if sure == sure else 0.0
+        except (TypeError, ValueError):
+            sure = 0.0
+        if anahtar in satir_sozlugu:
+            birlestirilen += 1
+            if sure <= sure_sozlugu[anahtar]:
+                continue
         satir_sozlugu[anahtar] = degerler + [simdi]
+        sure_sozlugu[anahtar] = sure
 
     if not satir_sozlugu:
         conn.close()
-        return {"eklenen": 0, "guncellenen": 0}
+        return {"eklenen": 0, "guncellenen": 0, "birlestirilen": 0}
 
     anahtarlar = list(satir_sozlugu.keys())
     degerler_listesi = list(satir_sozlugu.values())
@@ -1044,7 +1077,7 @@ def revize_df_upsert(sonuc_df: pd.DataFrame, yil_varsayilan: int = 2026) -> dict
 
     conn.commit()
     conn.close()
-    return {"eklenen": eklenen, "guncellenen": guncellenen}
+    return {"eklenen": eklenen, "guncellenen": guncellenen, "birlestirilen": birlestirilen}
 
 
 def aku_df_upsert(df: pd.DataFrame) -> dict:
