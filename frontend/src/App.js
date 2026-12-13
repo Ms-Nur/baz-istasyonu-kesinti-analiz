@@ -756,8 +756,7 @@ function App() {
               <select value={revizeYuklemeYil} onChange={e => setRevizeYuklemeYil(e.target.value)}
                 style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
                 <option value="">Otomatik (dosyadaki Tarih)</option>
-                {[...new Set([...yilSecenekleri, Math.max(new Date().getFullYear(), ...yilSecenekleri.map(Number)) + 1])]
-                  .sort((a, b) => b - a).map(y => <option key={y} value={y}>{y}</option>)}
+                {[...yilSecenekleri].sort((a, b) => b - a).map(y => <option key={y} value={y}>{y}</option>)}
               </select>
               <input type="file" accept=".xlsx" onChange={e => setRevizeYuklemeFile(e.target.files[0])} />
               <button onClick={revizeYukle} disabled={revizeYukleniyor}
