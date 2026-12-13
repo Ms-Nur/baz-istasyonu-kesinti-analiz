@@ -91,7 +91,7 @@ gcloud run deploy baz-analiz --source . --region europe-west1 --allow-unauthenti
 | Modül | Yöntem | Değerlendirme |
 |---|---|---|
 | `analitik/aku_ml.py` | Sonraki enerji kesintisinde backup ≤ 60 dk tahmini; 17 özellik (son 3 ort. backup, backup eğimi, akü tipi/adedi, mevsim, kesinti sıklığı…), Lojistik Regresyon ve Random Forest | Zamana göre ayrım (eğitim < son yıl ≤ test); Precision/Recall/F1, ROC-AUC, PR-AUC; mevcut kural tabanlı yöntemle karşılaştırma |
-| `analitik/kpi_anomali.py` | STL (periyot 7, trend 31) + robust z-skor (MAD, z ≤ −5); karşılaştırma: Isolation Forest | ≥ 6 kesintili "olay günleri"ne göre P/R/F1; her anomali günü kesintilerle eşleştirilir |
+| `analitik/kpi_anomali.py` | Kayan medyan (önceki 28 gün) + robust z (z ≤ −3,5); karşılaştırma: STL (periyot 7, trend 31, z ≤ −5) ve Isolation Forest | KPI'dan bağımsız "olay günleri" (kesinti kayıtlarında günlük data kaybının en yüksek %3'ü) ile P/R/F1; her anomali günü kesintilerle eşleştirilir |
 | `analitik/oncelik.py` | AHP (Saaty 1–9, özvektör, CR) + TOPSIS; 6 kriter (gelir, SPOF, kesinti sayısı/süresi, ort. backup, data kaybı) | Mevcut "Σ süre × gelir" sırasıyla Spearman ρ ve ilk 10 örtüşmesi |
 | `deneyler/gurultu_testi.py` | Geçmiş kayıtların %0–30'u bozulur (eksik mains, saat kayması, yanlış kök sebep, anlık alarm) | Kural / LR / RF test F1'i (5 tekrar ort. ± std) |
 | `deneyler/performans_olcum.py` | Satır satır vs paketli (execute_batch) DB yazma; algoritmaların saha sayısıyla ölçeklenmesi | Süre (sn), gidiş-dönüş sayısı, hızlanma |

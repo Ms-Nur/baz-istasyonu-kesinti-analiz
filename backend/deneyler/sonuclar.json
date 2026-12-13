@@ -6,69 +6,69 @@
   "sonuclar": [
    {
     "hata_orani": 0.0,
-    "kural_f1": 0.554,
+    "kural_f1": 0.618,
     "kural_std": 0.0,
-    "rf_f1": 0.643,
-    "rf_std": 0.072,
-    "lr_f1": 0.636,
+    "rf_f1": 0.719,
+    "rf_std": 0.008,
+    "lr_f1": 0.596,
     "lr_std": 0.0
    },
    {
     "hata_orani": 0.05,
-    "kural_f1": 0.544,
-    "kural_std": 0.025,
-    "rf_f1": 0.645,
-    "rf_std": 0.021,
-    "lr_f1": 0.576,
-    "lr_std": 0.05
+    "kural_f1": 0.63,
+    "kural_std": 0.011,
+    "rf_f1": 0.7,
+    "rf_std": 0.017,
+    "lr_f1": 0.498,
+    "lr_std": 0.04
    },
    {
     "hata_orani": 0.1,
-    "kural_f1": 0.545,
-    "kural_std": 0.039,
-    "rf_f1": 0.659,
-    "rf_std": 0.036,
-    "lr_f1": 0.508,
-    "lr_std": 0.082
+    "kural_f1": 0.614,
+    "kural_std": 0.014,
+    "rf_f1": 0.657,
+    "rf_std": 0.037,
+    "lr_f1": 0.504,
+    "lr_std": 0.038
    },
    {
     "hata_orani": 0.15,
-    "kural_f1": 0.584,
-    "kural_std": 0.01,
-    "rf_f1": 0.683,
-    "rf_std": 0.023,
-    "lr_f1": 0.496,
-    "lr_std": 0.073
+    "kural_f1": 0.633,
+    "kural_std": 0.025,
+    "rf_f1": 0.644,
+    "rf_std": 0.025,
+    "lr_f1": 0.508,
+    "lr_std": 0.043
    },
    {
     "hata_orani": 0.2,
-    "kural_f1": 0.54,
-    "kural_std": 0.024,
-    "rf_f1": 0.614,
-    "rf_std": 0.055,
-    "lr_f1": 0.51,
-    "lr_std": 0.086
+    "kural_f1": 0.618,
+    "kural_std": 0.032,
+    "rf_f1": 0.648,
+    "rf_std": 0.021,
+    "lr_f1": 0.47,
+    "lr_std": 0.042
    },
    {
     "hata_orani": 0.25,
-    "kural_f1": 0.611,
-    "kural_std": 0.034,
-    "rf_f1": 0.604,
-    "rf_std": 0.056,
-    "lr_f1": 0.429,
-    "lr_std": 0.077
+    "kural_f1": 0.627,
+    "kural_std": 0.02,
+    "rf_f1": 0.618,
+    "rf_std": 0.071,
+    "lr_f1": 0.497,
+    "lr_std": 0.021
    },
    {
     "hata_orani": 0.3,
-    "kural_f1": 0.564,
-    "kural_std": 0.036,
-    "rf_f1": 0.595,
-    "rf_std": 0.026,
-    "lr_f1": 0.533,
-    "lr_std": 0.085
+    "kural_f1": 0.613,
+    "kural_std": 0.025,
+    "rf_f1": 0.64,
+    "rf_std": 0.014,
+    "lr_f1": 0.495,
+    "lr_std": 0.036
    }
   ],
-  "olusturma": "2026-12-13 19:43"
+  "olusturma": "2026-12-13 20:39"
  },
  "performans": {
   "aciklama": "A) Satır satır ve paketli (execute_batch) veritabanı yazma süreleri; uzak süre = yerel + gidiş-dönüş x 25 ms. B) Analiz algoritmalarının saha sayısına göre süreleri.",
@@ -77,8 +77,8 @@
   "yazma": [
    {
     "satir": 1000,
-    "tek_tek_yerel_sn": 0.06,
-    "paketli_yerel_sn": 0.012,
+    "tek_tek_yerel_sn": 0.07,
+    "paketli_yerel_sn": 0.017,
     "tek_tek_uzak_sn": 25.1,
     "paketli_uzak_sn": 0.04,
     "gidis_donus_tek_tek": 1000,
@@ -87,53 +87,53 @@
    },
    {
     "satir": 5000,
-    "tek_tek_yerel_sn": 0.294,
-    "paketli_yerel_sn": 0.049,
-    "tek_tek_uzak_sn": 125.3,
-    "paketli_uzak_sn": 0.17,
+    "tek_tek_yerel_sn": 0.4,
+    "paketli_yerel_sn": 0.062,
+    "tek_tek_uzak_sn": 125.4,
+    "paketli_uzak_sn": 0.19,
     "gidis_donus_tek_tek": 5000,
     "gidis_donus_paketli": 5,
-    "hizlanma_uzak": 737.1
+    "hizlanma_uzak": 660.0
    },
    {
     "satir": 20000,
-    "tek_tek_yerel_sn": 1.36,
-    "paketli_yerel_sn": 0.232,
+    "tek_tek_yerel_sn": 1.369,
+    "paketli_yerel_sn": 0.264,
     "tek_tek_uzak_sn": 501.4,
-    "paketli_uzak_sn": 0.73,
+    "paketli_uzak_sn": 0.76,
     "gidis_donus_tek_tek": 20000,
     "gidis_donus_paketli": 20,
-    "hizlanma_uzak": 686.8
+    "hizlanma_uzak": 659.7
    }
   ],
   "algoritmalar": [
    {
     "saha": 60,
-    "kesinti_satiri": 1122,
-    "aku_ml_veri_seti_sn": 2.26,
-    "aku_ml_ornek": 510,
-    "aku_ml_egitim_test_sn": 2.61,
+    "kesinti_satiri": 1560,
+    "aku_ml_veri_seti_sn": 3.03,
+    "aku_ml_ornek": 690,
+    "aku_ml_egitim_test_sn": 2.58,
     "topsis_sn": 0.019
    },
    {
     "saha": 120,
-    "kesinti_satiri": 2244,
-    "aku_ml_veri_seti_sn": 4.93,
-    "aku_ml_ornek": 1020,
-    "aku_ml_egitim_test_sn": 1.81,
-    "topsis_sn": 0.021
+    "kesinti_satiri": 3120,
+    "aku_ml_veri_seti_sn": 6.56,
+    "aku_ml_ornek": 1380,
+    "aku_ml_egitim_test_sn": 2.3,
+    "topsis_sn": 0.022
    },
    {
     "saha": 240,
-    "kesinti_satiri": 4488,
-    "aku_ml_veri_seti_sn": 9.25,
-    "aku_ml_ornek": 2040,
-    "aku_ml_egitim_test_sn": 1.99,
+    "kesinti_satiri": 6240,
+    "aku_ml_veri_seti_sn": 12.66,
+    "aku_ml_ornek": 2760,
+    "aku_ml_egitim_test_sn": 1.56,
     "topsis_sn": 0.017
    }
   ],
-  "kpi_anomali_sn": 0.361,
+  "kpi_anomali_sn": 0.307,
   "kpi_gun_sayisi": 1096,
-  "olusturma": "2026-12-13 19:44"
+  "olusturma": "2026-12-13 20:40"
  }
 }

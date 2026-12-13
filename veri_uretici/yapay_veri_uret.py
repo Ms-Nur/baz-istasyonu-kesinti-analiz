@@ -185,10 +185,17 @@ TIPLER = [
     ('PLANLI CALISMA', ['PLANLI CALISMA', '5G PLANLI', 'UPGRADE'], ['-'], 4, 'PLANLI CALISMA'),
     ('FİBER KESİNTİ', ['FİBER'], ['-'], 5, 'TRANSMISYON'),
     ('SW Error', ['SW', 'LİSANS ARIZA', 'BİLİNMİYOR'], ['-'], 4, 'LTE VENDOR-A'),
+    ('HW ENERJİ', ['HW-ENERJİ', 'HW-ENERJİ', 'GİRİŞ SORUNU-ENERJİ-HW'], ['RECTIFIER'], 5, 'ENERJI'),
     ('HIRSIZLIK', ['HIRSIZLIK'], ['-'], 1, 'BTS EXTERNAL'),
     ('DOĞAL AFET', ['DOĞAL AFET', 'HASAR'], ['-'], 1, 'BTS EXTERNAL'),
 ]
 TIP = {t[0]: t for t in TIPLER}
+_HW_ENERJI_EKIP = ['RECTIFIER', 'PSU', 'SİGORTA', 'LVD', 'JENERATÖR', 'AKÜ GRUBU', 'LVD-SİGORTA', 'RECTIFIER-PSU']
+EKIPMAN_KOK = {  # kök sebep -> olası arızalı ekipman
+    'HW-ENERJİ': _HW_ENERJI_EKIP, 'GİRİŞ SORUNU-ENERJİ-HW': _HW_ENERJI_EKIP, 'YANGIN-HW-ENERJİ': _HW_ENERJI_EKIP,
+    'HW-TN': ['MMU', 'RADYO', 'TN', 'RADYO KONNEKTÖR', 'MMU-RADYO'], 'GİRİŞ SORUNU-HW-TN': ['MMU', 'RADYO', 'TN'],
+    'SW': ['RRU', 'BASEBAND', 'DUW', 'DUG'],
+}
 NOTLAR = {
     'ELEKTRIK': ['ŞEBEKE ENERJİSİ KESİK, AKÜ GRUBU TÜKENDİ.', 'DAĞITIM ŞİRKETİ ARIZASI, ENERJİ GELİNCE SAHA DÜZELDİ.',
                  'BÖLGESEL ELEKTRİK KESİNTİSİ YAŞANMIŞTIR.', 'MOBİL JENERATÖR BAĞLANDI.'],
@@ -235,7 +242,11 @@ def olay_uret(saha, gun, prob=None, backup_dk=None, sure_dk=None, bas_saat=None)
     for i, t in enumerate(tek):
         b = bas + TD(minutes=random.randint(0, 5) if i else 0)
         tek_kayit.append(dict(kno=kayit_no(), tek=t, bas=b, bit=bit - TD(minutes=random.randint(0, 3))))
-    e = dict(saha=saha, prob=prob, kok=kok, sinif=sinif, ekip=random.choice(ekipler),
+    ekip = random.choice(ekipler)
+    # Ekipman, kök sebebe göre anlamlı olsun (Dağılım Analizi'nde alt kırılım -> ekipman detayı boş kalmasın)
+    if kok in EKIPMAN_KOK:
+        ekip = random.choice(EKIPMAN_KOK[kok])
+    e = dict(saha=saha, prob=prob, kok=kok, sinif=sinif, ekip=ekip,
              cell=random.choices(['ALL', 'SEKTÖR', '4G', '2G'], weights=[70, 20, 7, 3])[0],
              bas=bas, bit=bit, tek=tek_kayit, notu=not_sec(prob), mains=None)
     if prob.endswith('ELEKTRIK KESINTISI.') or prob.startswith('GEÇİŞ'):
@@ -975,7 +986,7 @@ if __name__ == '__main__':
     rnd = random.Random(2028)
     YILLAR = {2024: (D(2024, 1, 1), D(2024, 12, 31)), 2025: (D(2025, 1, 1), D(2025, 12, 31)), 2026: (D(2026, 1, 1), D(2026, 12, 8))}
     GUNLUK = [D(2026, 12, 9), D(2026, 12, 10), D(2026, 12, 11)]
-    MAX_SATIR = 440
+    MAX_SATIR = 550   # yıllık revize satırı hedefi 450-550
 
     def mains_ek_uret(olaylar, oran, gunler=()):
         ek = []
@@ -994,7 +1005,7 @@ if __name__ == '__main__':
     tum_olay, yil_veri = [], {}
     for yil, (b, s_) in YILLAR.items():
         gunler = [b + TD(days=i) for i in range((s_ - b).days + 1)]
-        olaylar = yil_olaylari(yil, b, s_, 330)
+        olaylar = yil_olaylari(yil, b, s_, {2024: 455, 2025: 485, 2026: 470}[yil])
         while sum(len(gun_parcala(e['bas'], e['bit'])) for e in olaylar) > MAX_SATIR:
             olaylar.pop()
         yil_veri[yil] = (olaylar, gunler); tum_olay += olaylar

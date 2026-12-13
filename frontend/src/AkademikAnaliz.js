@@ -47,8 +47,8 @@ function CizgiGrafik({ seriler, isaretler = [], yukseklik = 220, xEtiket, yEtike
       ))}
       {seriler.map((s) => (
         <g key={s.ad}>
-          <polyline fill="none" stroke={s.renk} strokeWidth={s.kalin || 1.5}
-            points={s.noktalar.map((n) => `${sx(n.x)},${sy(n.y)}`).join(" ")} />
+          {!s.cizgisiz && <polyline fill="none" stroke={s.renk} strokeWidth={s.kalin || 1.5}
+            points={s.noktalar.map((n) => `${sx(n.x)},${sy(n.y)}`).join(" ")} />}
           {s.nokta && s.noktalar.map((n, i) => <circle key={i} cx={sx(n.x)} cy={sy(n.y)} r="3.5" fill={s.renk} />)}
         </g>
       ))}
@@ -192,37 +192,40 @@ function KpiAnomali() {
       <div style={KUTU}>
         <div style={BASLIK}>{veri.metrik_adi} – {yil} günlük seri ve anomali günleri</div>
         <div style={ACIKLAMA}>
-          STL ayrıştırma (haftalık periyot {p.stl_periyot}, trend penceresi {p.stl_trend} gün) sonrası kalıntının robust z-skoru ≤ −{p.z_esik} olan günler
-          kırmızı halka ile işaretlidir. Doğrulama için aynı gün ≥ {p.olay_esik} kesinti olan günler "olay günü" kabul edilir.
+          Ana yöntem: her günün değeri önceki {p.rm_pencere} günün medyanıyla karşılaştırılır; farkın robust z-skoru ≤ −{p.rm_z} olan günler
+          kırmızı halkayla işaretlidir (yalnız geçmiş veri kullanılır). Gri noktalar "olay günü"dür: kesinti kayıtlarındaki günlük{" "}
+          {p.kayip_kolon === "data3g" ? "3G" : "4G"} data kaybının en yüksek %{Math.round((1 - p.olay_yuzdelik) * 100)}'lik dilimi (KPI'dan bağımsız doğrulama).
         </div>
-        <Lejant ogeler={[[veri.metrik_adi, RENK.stl], ["STL anomali günü", RENK.kirmizi, true]]} />
+        <Lejant ogeler={[[veri.metrik_adi, RENK.stl], ["Anomali günü (kayan medyan)", RENK.kirmizi, true], ["Olay günü (yüksek data kaybı)", "#64748B", true]]} />
         <CizgiGrafik
-          seriler={[{ ad: "seri", renk: RENK.stl, kalin: 1.2, noktalar: seri.map((s) => ({ x: gunNo(s.tarih), y: s.deger })) }]}
+          seriler={[{ ad: "seri", renk: RENK.stl, kalin: 1.2, noktalar: seri.map((s) => ({ x: gunNo(s.tarih), y: s.deger })) },
+            { ad: "olay", renk: "#64748B", cizgisiz: true, nokta: true, noktalar: seri.filter((s) => s.olay_gunu).map((s) => ({ x: gunNo(s.tarih), y: s.deger })) }]}
           isaretler={seri.filter((s) => s.anomali).map((s) => ({ x: gunNo(s.tarih), y: s.deger }))}
           xBicim={(v) => aylar[Math.min(11, Math.floor(v / 30.5))]} yBicim={(v) => sayi(v, 3)} />
       </div>
       <div style={KUTU}>
         <div style={BASLIK}>Yöntem başarısı (tüm dönem, olay günlerine göre)</div>
+        <div style={ACIKLAMA}>STL: haftalık periyot {p.stl_periyot}, trend penceresi {p.stl_trend} gün, z ≤ −{p.stl_z}. Isolation Forest: kontaminasyon %{p.if_kontaminasyon * 100}.</div>
         <MetrikTablosu yontemler={veri.basari} kolonlar={[["precision", "Precision"], ["recall", "Recall"], ["f1", "F1"], ["tespit", "Tespit edilen gün"], ["olay_gunu", "Olay günü"], ["dogru", "Doğru"]]} />
         <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>
-          Not: "Olay günü" yalnız çok sayıda kesintinin olduğu günleri sayar. Tek bir büyük sahanın kesintisiyle oluşan gerçek düşüşler de anomali olarak
-          bulunduğu için precision düşük görünür. Kaçırılan olay günleri: {veri.kacirilan_olay_gunleri.join(", ") || "yok"}.
+          Kayan medyan yönteminin kaçırdığı olay günleri: {veri.kacirilan_olay_gunleri.join(", ") || "yok"}. Olay günü olmayan anomaliler,
+          kaydı düşük kayıp gösteren ama KPI'yı etkileyen kesintilere (ör. ölçüm/raporlama farkları) işaret eder.
         </div>
       </div>
       <div style={KUTU}>
         <div style={BASLIK}>{yil} anomali günleri ve kesinti eşleştirmesi</div>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr>{["Tarih", "Değer", "z", "STL", "IF", "Olay günü", "Kesinti", "Baskın sebep", "En çok kayıp yaşatan sahalar"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Tarih", "Değer", "z (kayan med.)", "Kayan med.", "STL", "IF", "Olay günü", "Kesinti", "Baskın sebep", "En çok kayıp yaşatan sahalar"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
           <tbody>
             {gunler.map((g) => (
               <tr key={g.tarih}>
                 <td style={TD}>{g.tarih}</td><td style={TD}>{sayi(g.deger)}</td><td style={TD}>{sayi(g.z, 1)}</td>
-                <td style={TD}>{g.stl ? "✓" : ""}</td><td style={TD}>{g.isolation_forest ? "✓" : ""}</td>
+                <td style={TD}>{g.kayan_medyan ? "✓" : ""}</td><td style={TD}>{g.stl ? "✓" : ""}</td><td style={TD}>{g.isolation_forest ? "✓" : ""}</td>
                 <td style={{ ...TD, color: g.olay_gunu ? RENK.kirmizi : "#94A3B8" }}>{g.olay_gunu ? "Evet" : "-"}</td>
                 <td style={TD}>{g.kesinti_sayisi}</td><td style={TD}>{g.baskin_sebep}</td><td style={TD}>{g.en_cok_kayip_sahalar}</td>
               </tr>
             ))}
-            {!gunler.length && <tr><td style={TD} colSpan={9}>Bu yıl anomali günü yok.</td></tr>}
+            {!gunler.length && <tr><td style={TD} colSpan={10}>Bu yıl anomali günü yok.</td></tr>}
           </tbody>
         </table>
       </div>

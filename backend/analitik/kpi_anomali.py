@@ -1,26 +1,32 @@
 """KPI trafik availability serisinde anomali günü tespiti.
 
-Yöntem 1 - STL + robust z-skor (ana yöntem)
-  Seri haftalık mevsimsellik (periyot 7, trend penceresi 31 gün) ile STL'e (Seasonal-Trend decomposition
-  using LOESS, robust) ayrıştırılır; kalıntı (residual) için medyan/MAD tabanlı
-  robust z-skor hesaplanır. Availability için yalnız AŞAĞI yönlü sapmalar önemlidir:
-  z <= -Z_ESIK (5) olan günler anomali sayılır.
-Yöntem 2 - Isolation Forest (karşılaştırma)
-  [değer, STL kalıntısı, haftanın günü] üzerinde kontaminasyon oranı %2.
+Yöntem 1 - Kayan medyan + robust z (ana yöntem, nedensel)
+  Her günün değeri, ÖNCEKİ 28 günün medyanıyla karşılaştırılır (yalnız geçmiş
+  kullanılır; günlük işletmede o gün hesaplanabilir, serinin sonunda da çalışır).
+  Fark için medyan/MAD tabanlı robust z-skor; z <= -RM_Z (3,5) -> anomali.
+Yöntem 2 - STL + robust z
+  Seri haftalık mevsimsellik (periyot 7, trend penceresi 31 gün) ile STL'e
+  (Seasonal-Trend decomposition using LOESS, robust) ayrıştırılır; kalıntının
+  robust z-skoru <= -STL_Z (5) -> anomali. (Geriye dönük analiz; trend hem geçmiş hem
+  gelecek günlerden kestirildiği için seri sonundaki çok günlük olayları zayıflatır.)
+Yöntem 3 - Isolation Forest: [değer, STL kalıntısı, haftanın günü], kontaminasyon %2.
 
-Doğrulama: Kesinti tablosunda aynı gün OLAY_ESIK (6) ve üzeri kesinti olan günler
-"olay günü" (ör. fırtına) kabul edilir; anomali günleriyle Precision/Recall/F1.
-Her anomali günü o günün kesintileriyle eşleştirilir (sayı, baskın sebep, en çok
-trafik kaybettiren sahalar) -> düşüşün olası nedeni raporlanır.
+Doğrulama (KPI'dan bağımsız): kesinti kayıtlarında o teknolojinin günlük toplam
+data kaybı (2G3G -> 3G DATA LOST, LTE -> 4G DATA LOST) en yüksek %3'lük dilimdeyse
+"olay günü" sayılır; Precision / Recall / F1. Her anomali günü o günün kesintileriyle
+eşleştirilir (sayı, baskın sebep, en çok kayıp yaşatan sahalar).
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-Z_ESIK = 5.0
-STL_TREND = 31  # trend penceresi (gün): ardışık çok günlük olaylar trende emilmesin
-OLAY_ESIK = 6
+RM_Z = 3.5          # kayan medyan yöntemi eşiği
+RM_PENCERE = 28     # kayan medyan için geçmiş gün sayısı
+STL_Z = 5.0
+STL_TREND = 31      # STL trend penceresi (gün)
+OLAY_YUZDELIK = 0.97
+KAYIP_KOLON = {'kpi_2g3g': 'data3g', 'kpi_lte': 'data4g'}
 METRIKLER = {'kpi_2g3g': '2G3G Traffic Availability', 'kpi_lte': 'LTE Traffic Availability'}
 
 
@@ -40,25 +46,33 @@ def stl_kalinti(seri: pd.Series) -> pd.Series:
 
 
 def tespit(seri: pd.Series) -> pd.DataFrame:
-    """seri: tarih indeksli günlük değerler -> her gün için z, stl_anomali, if_anomali."""
+    """seri: tarih indeksli günlük değerler -> her gün için z skorları ve 3 yöntemin kararı."""
     from sklearn.ensemble import IsolationForest
     seri = seri.dropna().sort_index()
-    if len(seri) < 21:
+    if len(seri) < 35:
         return pd.DataFrame()
+    s = seri.asfreq('D').interpolate(limit_direction='both')
     kal = stl_kalinti(seri)
-    z = robust_z(kal.values)
-    df = pd.DataFrame({'deger': seri.values, 'kalinti': kal.values, 'z': z}, index=seri.index)
-    df['stl_anomali'] = df['z'] <= -Z_ESIK
+    fark = s - s.shift(1).rolling(RM_PENCERE, min_periods=7).median()
+    df = pd.DataFrame({'deger': seri, 'kalinti': kal}).dropna(subset=['deger'])
+    df['z_stl'] = robust_z(df['kalinti'].values)
+    df['z'] = pd.Series(robust_z(fark.values), index=fark.index).reindex(df.index)
+    df['rm_anomali'] = df['z'] <= -RM_Z
+    df['stl_anomali'] = df['z_stl'] <= -STL_Z
     X = np.column_stack([df['deger'], df['kalinti'], df.index.dayofweek])
     iso = IsolationForest(contamination=0.02, random_state=42).fit(X)
     df['if_anomali'] = (iso.predict(X) == -1) & (df['kalinti'] < 0)
     return df
 
 
-def olay_gunleri(kes: pd.DataFrame) -> pd.Series:
+def olay_gunleri(kes: pd.DataFrame, kolon: str, gunler: pd.DatetimeIndex) -> set:
+    """Kesinti kayıtlarından günlük toplam data kaybı; en yüksek %3'lük günler."""
     k = kes.copy()
-    k['tarih'] = pd.to_datetime(k['tarih'], errors='coerce')
-    return k.groupby(k['tarih'].dt.normalize()).size()
+    k['tarih'] = pd.to_datetime(k['tarih'], errors='coerce').dt.normalize()
+    kayip = pd.to_numeric(k[kolon], errors='coerce').fillna(0).groupby(k['tarih']).sum()
+    kayip = kayip.reindex(gunler).fillna(0)
+    esik = kayip.quantile(OLAY_YUZDELIK)
+    return set(kayip.index[(kayip >= esik) & (kayip > 0)])
 
 
 def _prf(tahmin: set, gercek: set) -> dict:
@@ -78,13 +92,10 @@ def analiz(kpi: pd.DataFrame, kes: pd.DataFrame, metrik='kpi_2g3g', yil=None) ->
     df = tespit(seri)
     if df.empty:
         return {'hata': 'Yeterli KPI verisi yok (en az 21 gün)'}
-    sayilar = olay_gunleri(kes)
-    # Değerlendirme yalnız KPI ve kesinti verisinin örtüştüğü günlerde
-    ortak = df.index.intersection(sayilar.index.union(df.index))
-    kes_min = sayilar.index.min() if len(sayilar) else None
-    if kes_min is not None:
-        ortak = ortak[ortak >= kes_min]
-    gercek = set(sayilar[sayilar >= OLAY_ESIK].index) & set(ortak)
+    kes_tarih = pd.to_datetime(kes['tarih'], errors='coerce')
+    ortak = df.index[(df.index >= kes_tarih.min()) & (df.index <= kes_tarih.max())]
+    gercek = olay_gunleri(kes, KAYIP_KOLON[metrik], ortak)
+    rm_set = set(df.index[df['rm_anomali']]) & set(ortak)
     stl_set = set(df.index[df['stl_anomali']]) & set(ortak)
     if_set = set(df.index[df['if_anomali']]) & set(ortak)
 
@@ -92,12 +103,13 @@ def analiz(kpi: pd.DataFrame, kes: pd.DataFrame, metrik='kpi_2g3g', yil=None) ->
     k['tarih'] = pd.to_datetime(k['tarih'], errors='coerce').dt.normalize()
     k['kayip'] = pd.to_numeric(k.get('data3g'), errors='coerce').fillna(0) + pd.to_numeric(k.get('data4g'), errors='coerce').fillna(0)
     gunler = []
-    for t in sorted(stl_set | if_set):
+    for t in sorted(rm_set | stl_set | if_set):
         g = k[k['tarih'] == t]
         sebep = g['reason_yeni_format'].fillna('-').value_counts()
         gunler.append({
-            'tarih': str(t.date()), 'deger': round(float(df.loc[t, 'deger']), 3), 'z': round(float(df.loc[t, 'z']), 2),
-            'stl': t in stl_set, 'isolation_forest': t in if_set, 'olay_gunu': t in gercek,
+            'tarih': str(t.date()), 'deger': round(float(df.loc[t, 'deger']), 3),
+            'z': None if pd.isna(df.loc[t, 'z']) else round(float(df.loc[t, 'z']), 2),
+            'kayan_medyan': t in rm_set, 'stl': t in stl_set, 'isolation_forest': t in if_set, 'olay_gunu': t in gercek,
             'kesinti_sayisi': int(len(g)),
             'baskin_sebep': ', '.join(f'{i} ({v})' for i, v in sebep.head(2).items()) if len(g) else '-',
             'en_cok_kayip_sahalar': ', '.join(g.sort_values('kayip', ascending=False)['site_id'].head(3).astype(str)) if len(g) else '-',
@@ -107,10 +119,12 @@ def analiz(kpi: pd.DataFrame, kes: pd.DataFrame, metrik='kpi_2g3g', yil=None) ->
         seri_cikti = df[df.index.year == int(yil)]
     return {
         'metrik': metrik, 'metrik_adi': METRIKLER.get(metrik, metrik),
-        'parametre': {'z_esik': Z_ESIK, 'olay_esik': OLAY_ESIK, 'stl_periyot': 7, 'stl_trend': STL_TREND, 'if_kontaminasyon': 0.02},
-        'basari': {'STL + robust z': _prf(stl_set, gercek), 'Isolation Forest': _prf(if_set, gercek)},
+        'parametre': {'rm_z': RM_Z, 'rm_pencere': RM_PENCERE, 'stl_z': STL_Z, 'stl_periyot': 7, 'stl_trend': STL_TREND,
+                      'if_kontaminasyon': 0.02, 'olay_yuzdelik': OLAY_YUZDELIK, 'kayip_kolon': KAYIP_KOLON[metrik]},
+        'basari': {'Kayan medyan + robust z': _prf(rm_set, gercek), 'STL + robust z': _prf(stl_set, gercek),
+                   'Isolation Forest': _prf(if_set, gercek)},
         'anomali_gunleri': sorted(gunler, key=lambda x: x['tarih'], reverse=True),
-        'kacirilan_olay_gunleri': [str(t.date()) for t in sorted(gercek - stl_set)],
-        'seri': [{'tarih': str(t.date()), 'deger': round(float(r['deger']), 4), 'z': round(float(r['z']), 2),
-                  'anomali': bool(r['stl_anomali'])} for t, r in seri_cikti.iterrows()],
+        'kacirilan_olay_gunleri': [str(t.date()) for t in sorted(gercek - rm_set)],
+        'seri': [{'tarih': str(t.date()), 'deger': round(float(r['deger']), 4),
+                  'anomali': bool(r['rm_anomali']), 'olay_gunu': t in gercek} for t, r in seri_cikti.iterrows()],
     }
