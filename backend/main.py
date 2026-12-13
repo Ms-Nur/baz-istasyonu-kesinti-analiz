@@ -427,6 +427,33 @@ def _revize_sablon_yolu(yil: int) -> str:
 def _revize_hazir_yolu(yil: int) -> str:
     return f'data/revize/revize_{yil}_hazir.xlsx'
 
+def _revize_sablon_bul(yil: int) -> str:
+    """O yılın şablonu yoksa (Cloud Run dosya sistemi kalıcı değil; repoda olmayan yeni
+    bir yıl, ör. 2027, yeniden başlatmada silinir) en yakın mevcut yılın şablonu kullanılır."""
+    yol = _revize_sablon_yolu(yil)
+    if os.path.exists(yol):
+        return yol
+    import glob, re as _re
+    adaylar = []
+    for f in glob.glob('data/revize/revize_*.xlsx'):
+        m = _re.fullmatch(r'.*revize_(\d{4})\.xlsx', f.replace('\\', '/'))
+        if m:
+            adaylar.append((abs(int(m.group(1)) - yil), f))
+    return min(adaylar)[1] if adaylar else yol
+
+def _hazir_uret(yil: int):
+    """Filtresiz indirmenin 'hazır' dosyasını DB'den üretir."""
+    sablon = _revize_sablon_bul(yil)
+    hazir = _revize_hazir_yolu(yil)
+    shutil.copy2(sablon, hazir)
+    wb_hazir = openpyxl.load_workbook(hazir)
+    tum_kesintiler_export_et(sablon, hazir, yil=yil, wb=wb_hazir, kaydet=False)
+    ozet_format_export_et(hazir, yil=yil, wb=wb_hazir, kaydet=False)
+    if yil >= AVB_CANLI_YIL:
+        avb_export_et(hazir, wb=wb_hazir, kaydet=False)
+    wb_hazir.save(hazir)
+    wb_hazir.close()
+
 def _revize_yil_tespit(dosya_yolu: str) -> int:
     """Revize dosyasının yılını 'Tüm Kesintiler' sheetindeki Tarih kolonundan bulur
     (en çok geçen yıl). Okunamazsa içinde bulunulan yıl döner."""
@@ -511,7 +538,7 @@ async def veri_yukle(
         toplam_atlanan = 0
 
         if data_dosyalar:
-            etki_df = etki_analiz_oku(_revize_sablon_yolu(_guncel_yil()))
+            etki_df = etki_analiz_oku(_revize_sablon_bul(_guncel_yil()))
             gelir_s = gelir_sozluk_oku(REFERANS_DOSYA)
             spof_s = spof_sozluk_oku(REFERANS_DOSYA)
             saha_durumu_s = saha_durumu_sozluk_oku(REFERANS_DOSYA)
@@ -562,7 +589,7 @@ async def veri_yukle(
 
         try:
             yil = _guncel_yil()
-            sablon = _revize_sablon_yolu(yil)
+            sablon = _revize_sablon_bul(yil)
             hazir = _revize_hazir_yolu(yil)
             tum_kesintiler_export_et(sablon, hazir, yil=yil)
             ozet_format_export_et(hazir, yil=yil)
@@ -617,7 +644,7 @@ async def mains_3kolon_geriye_doldur_endpoint(
 
     try:
         for yil in (_db_yillari() or [_guncel_yil()]):
-            sablon = _revize_sablon_yolu(yil)
+            sablon = _revize_sablon_bul(yil)
             tum_kesintiler_export_et(sablon, _revize_hazir_yolu(yil), yil=yil)
     except Exception as e:
         hatalar.append(f"hazır dosya güncelleme: {e}")
@@ -659,7 +686,7 @@ async def mains_yenile_endpoint(data_dosyalari: List[UploadFile] = File(...)):
 
     try:
         for yil in (_db_yillari() or [_guncel_yil()]):
-            sablon = _revize_sablon_yolu(yil)
+            sablon = _revize_sablon_bul(yil)
             hazir = _revize_hazir_yolu(yil)
             tum_kesintiler_export_et(sablon, hazir, yil=yil)
             ozet_format_export_et(hazir, yil=yil)
@@ -715,7 +742,7 @@ async def mains_yenile_tarih_endpoint(data: dict):
 
     try:
         for yil in (_db_yillari() or [_guncel_yil()]):
-            sablon = _revize_sablon_yolu(yil)
+            sablon = _revize_sablon_bul(yil)
             hazir = _revize_hazir_yolu(yil)
             tum_kesintiler_export_et(sablon, hazir, yil=yil)
             ozet_format_export_et(hazir, yil=yil)
@@ -811,8 +838,12 @@ def revize_indir(
     yil: Optional[int] = Query(None), token_data = Depends(rol_kontrol("goruntuleyen"))):
     try:
         yil = yil if yil is not None else _guncel_yil()
-        sablon = _revize_sablon_yolu(yil)
+        sablon = _revize_sablon_bul(yil)
         if not week_filtresi and not site_id:
+            # Cloud Run'da yeni açılan instance'ta 'hazır' dosya yoktur (dosya sistemi
+            # kalıcı değil) -> yoksa burada üretilir; önceden 500 Internal Server Error veriyordu.
+            if not os.path.exists(_revize_hazir_yolu(yil)):
+                _hazir_uret(yil)
             return FileResponse(
                 path=f'data/revize/revize_{yil}_hazir.xlsx',
                 filename=f'revize_{yil}.xlsx',
@@ -907,7 +938,7 @@ def _revize_yukle_arka_plan(is_id: str, gecici_yol: str, yil: int):
     def _log(adim):
         print(f"[revize-yukle] is_id={is_id} {adim} ({time.time() - t0:.1f}s)")
     try:
-        sablon = _revize_sablon_yolu(yil)
+        sablon = _revize_sablon_bul(yil)
         etki_df = etki_analiz_oku(gecici_yol)
         _log("etki_df okundu")
         saha_durumu_s = saha_durumu_sozluk_oku(REFERANS_DOSYA)
@@ -2085,7 +2116,7 @@ def _revize_aksiyon_yaz(site_id: str, aksiyon_metni: str, yil: int = None):
             conn.commit()
         conn.close()
         if row:
-            tum_kesintiler_export_et(_revize_sablon_yolu(yil), _revize_hazir_yolu(yil), yil=yil)
+            tum_kesintiler_export_et(_revize_sablon_bul(yil), _revize_hazir_yolu(yil), yil=yil)
     except Exception as e:
         print(f"Revize aksiyon yazma hatası: {e}")
 
@@ -3001,16 +3032,7 @@ async def admin_il_cluster_yenile():
         from ilce_guncelle import ilce_guncelle_referanstan
         guncellenen = ilce_guncelle_referanstan()
         for yil in (_db_yillari() or [_guncel_yil()]):
-            sablon = _revize_sablon_yolu(yil)
-            hazir = _revize_hazir_yolu(yil)
-            shutil.copy2(sablon, hazir)
-            wb_hazir = openpyxl.load_workbook(hazir)
-            tum_kesintiler_export_et(sablon, hazir, yil=yil, wb=wb_hazir, kaydet=False)
-            ozet_format_export_et(hazir, yil=yil, wb=wb_hazir, kaydet=False)
-            if yil >= AVB_CANLI_YIL:
-                avb_export_et(hazir, wb=wb_hazir, kaydet=False)
-            wb_hazir.save(hazir)
-            wb_hazir.close()
+            _hazir_uret(yil)
         return {"basarili": True, "guncellenen": guncellenen}
     except Exception as e:
         import traceback
@@ -3026,7 +3048,7 @@ async def admin_hazir_yenile():
     """
     try:
         for yil in (_db_yillari() or [_guncel_yil()]):
-            sablon = _revize_sablon_yolu(yil)
+            sablon = _revize_sablon_bul(yil)
             hazir = _revize_hazir_yolu(yil)
             shutil.copy2(sablon, hazir)
             wb_hazir = openpyxl.load_workbook(hazir)
@@ -3051,7 +3073,7 @@ async def admin_avb_sablon_ileri_al(
     kadar İLERİ TAŞIR.
     """
     yil = yil if yil is not None else _guncel_yil()
-    sablon = _revize_sablon_yolu(yil)
+    sablon = _revize_sablon_bul(yil)
     hazir = _revize_hazir_yolu(yil)
     try:
         tum_kesintiler_export_et(sablon, hazir, yil=yil)
@@ -3115,7 +3137,7 @@ async def admin_tarih_sil(tarih: str = Query(..., description="YYYY-MM-DD")):
             yil = int(tarih[:4])
         except (ValueError, TypeError):
             yil = _guncel_yil()
-        sablon = _revize_sablon_yolu(yil)
+        sablon = _revize_sablon_bul(yil)
         hazir = _revize_hazir_yolu(yil)
         tum_kesintiler_export_et(sablon, hazir, yil=yil)
         ozet_format_export_et(hazir, yil=yil)
@@ -3434,7 +3456,7 @@ async def kesinti_guncelle(data: dict, background_tasks: BackgroundTasks, token_
             return {"basarili": False, "hata": f"id={kayit_id} bulunamadı"}
         guncel_satir = dict(satir)
         yil = guncel_satir.get('yil') or _guncel_yil()
-        etki_df = etki_analiz_oku(_revize_sablon_yolu(yil))
+        etki_df = etki_analiz_oku(_revize_sablon_bul(yil))
         turetilmis = kesinti_turetilmis_hesapla(guncel_satir, etki_df)
         # agirlik / toplam_data_lost_kayip gibi sayısal (real) alanlar, kaynak veri
         # (ör. Gelir) boşsa kesinti_turetilmis_hesapla'dan '' (boş string) olarak
@@ -3451,7 +3473,7 @@ async def kesinti_guncelle(data: dict, background_tasks: BackgroundTasks, token_
         agirlik_2w_yuzde_guncelle()
         is_id = str(uuid.uuid4())
         _revize_yukle_durum_yaz(is_id, "devam_ediyor")
-        background_tasks.add_task(_kesinti_export_arka_plan, is_id, _revize_sablon_yolu(yil), _revize_hazir_yolu(yil), yil)
+        background_tasks.add_task(_kesinti_export_arka_plan, is_id, _revize_sablon_bul(yil), _revize_hazir_yolu(yil), yil)
         return {"basarili": True, "export_is_id": is_id}
     except Exception as e:
         import traceback
@@ -3491,7 +3513,7 @@ async def kesinti_sil(kayit_id: int, token_data = Depends(rol_kontrol("admin")))
         conn.close()
         yillik_hesaplamalari_guncelle()
         agirlik_2w_yuzde_guncelle()
-        tum_kesintiler_export_et(_revize_sablon_yolu(yil), _revize_hazir_yolu(yil), yil=yil)
+        tum_kesintiler_export_et(_revize_sablon_bul(yil), _revize_hazir_yolu(yil), yil=yil)
         return {"basarili": True}
     except Exception as e:
         import traceback

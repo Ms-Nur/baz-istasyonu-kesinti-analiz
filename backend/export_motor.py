@@ -1234,6 +1234,16 @@ def avb_export_et(cikti_yolu: str, avb_kaynak_yolu: str = None, wb=None, kaydet:
         df = df.dropna(subset=['cluster_sheet'])
 
         tarihler = sorted(df['tarih'].unique())
+        if not tarihler:
+            # Şablon sonrası tarihlerde yalnız başka bölgelerin satırları var -> eklenecek gün yok
+            print("Eklenecek gun yok (bolge clusterlarina ait yeni AVB satiri bulunmadi).")
+            if kopyalanan > 0:
+                _avb_iconset_ekle(ws, 6, sablon_son_satir)
+            if kaydet:
+                wb.save(cikti_yolu)
+            if kendi_wb:
+                wb.close()
+            return
         print(f"Eklenecek gun sayisi: {len(tarihler)} ({tarihler[0]} -> {tarihler[-1]})")
 
         # 0 puan + boş puan kaybı detayı olan hücreler için otomatik açıklama üretmeye
