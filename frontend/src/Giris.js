@@ -27,7 +27,8 @@ export default function Giris({ onGiris }) {
         body: JSON.stringify({ mail: unuttumMail }),
       });
       const data = await res.json();
-      setUnuttumMesaj(data.mesaj || "Eğer bu mail sistemde kayıtlıysa, sıfırlama bağlantısı gönderildi.");
+      if (data.basarili === false) setUnuttumHata(data.hata || "İşlem yapılamadı");
+      else setUnuttumMesaj(data.mesaj || "Eğer bu mail sistemde kayıtlıysa, kullanıcı adınız ve yeni şifreniz gönderildi.");
     } catch (e) {
       setUnuttumHata("Sunucuya bağlanılamadı");
     }
@@ -129,7 +130,7 @@ export default function Giris({ onGiris }) {
         ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={{ fontSize: 13, color: "#64748B" }}>
-            Hesabınıza kayıtlı mail adresinizi girin, size şifre sıfırlama bağlantısı gönderelim.
+            Hesabınıza kayıtlı mail adresinizi girin; şifreniz sıfırlanıp kullanıcı adınız ve yeni şifreniz bu adrese gönderilecek.
           </div>
           <div>
             <div style={{ fontSize: 12, color: "#374151", marginBottom: 6, fontWeight: 500 }}>Mail Adresi</div>
@@ -159,7 +160,7 @@ export default function Giris({ onGiris }) {
             style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6,
               padding: "11px", fontSize: 14, fontWeight: 600, cursor: "pointer",
               opacity: unuttumYukleniyor ? 0.7 : 1, marginTop: 4 }}>
-            {unuttumYukleniyor ? "Gönderiliyor..." : "Sıfırlama Bağlantısı Gönder"}
+            {unuttumYukleniyor ? "Gönderiliyor..." : "Yeni Şifre Gönder"}
           </button>
 
           <div onClick={() => setUnuttumEkrani(false)}

@@ -65,12 +65,13 @@ SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_SIFRE = os.environ.get("SMTP_SIFRE", "")
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
 
-def _mail_gonder(alici: str, konu: str, govde: str):
+def _mail_gonder(alici: str, konu: str, govde: str) -> bool:
+    """Mail gönderir; başarılıysa True. (Şifre içeren mail logda yazdırılmaz.)"""
     if not alici:
-        return
+        return False
     if not SMTP_USER or not SMTP_SIFRE:
-        print(f"[MAIL GÖNDERİLEMEDİ - SMTP_USER/SMTP_SIFRE tanımlı değil] Alıcı: {alici} | Konu: {konu}\n{govde}")
-        return
+        print(f"[MAIL GÖNDERİLEMEDİ - SMTP_USER/SMTP_SIFRE tanımlı değil] Alıcı: {alici} | Konu: {konu}")
+        return False
     try:
         msg = MIMEText(govde, "plain", "utf-8")
         msg["Subject"] = konu
@@ -80,12 +81,38 @@ def _mail_gonder(alici: str, konu: str, govde: str):
             sunucu.starttls()
             sunucu.login(SMTP_USER, SMTP_SIFRE)
             sunucu.sendmail(SMTP_USER, [alici], msg.as_string())
+        return True
     except Exception as e:
         print(f"Mail gönderilemedi ({alici}):", e)
+        return False
 
-def _rastgele_sifre(uzunluk: int = 10) -> str:
+def _rastgele_sifre(uzunluk: int = None) -> str:
+    """5-12 karakter arası basit şifre (karışan 0/O, 1/l/I hariç harf+rakam)."""
+    uzunluk = uzunluk or (5 + secrets.randbelow(8))
     alfabe = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
     return "".join(secrets.choice(alfabe) for _ in range(uzunluk))
+
+def _sifre_maili(kullanici_adi: str, sifre: str, yeni_hesap: bool) -> tuple:
+    baslik = "Hesabınız Oluşturuldu" if yeni_hesap else "Yeni Şifreniz"
+    govde = (f"Kullanıcı adınız: {kullanici_adi}\nŞifreniz: {sifre}\n\n"
+             f"Giriş yaptıktan sonra dilerseniz şifrenizi 'Şifre Değiştir' ile değiştirebilirsiniz. "
+             f"Unutursanız giriş ekranındaki 'Şifremi Unuttum' ile bu mail adresine yeni şifre isteyebilirsiniz.")
+    return f"{UYGULAMA_KISA_ADI} - {baslik}", govde
+
+def _sifre_yenile_ve_gonder(kullanici_adi: str, mail: str) -> bool:
+    """Yeni rastgele şifre üretip maile gönderir; mail gittiyse şifreyi DB'de günceller
+    (mail gitmezse eski şifre geçerli kalır, kullanıcı kilitlenmez)."""
+    yeni = _rastgele_sifre()
+    konu, govde = _sifre_maili(kullanici_adi, yeni, yeni_hesap=False)
+    if not _mail_gonder(mail, konu, govde):
+        return False
+    conn = baglanti_olustur()
+    c = conn.cursor()
+    c.execute("UPDATE kullanicilar SET sifre_hash=?, sifre_sifirlama_token=NULL, token_son_tarih=NULL WHERE kullanici_adi=?",
+              (bcrypt.hashpw(yeni.encode('utf-8'), bcrypt.gensalt()).decode('utf-8'), kullanici_adi))
+    conn.commit()
+    conn.close()
+    return True
 
 AY_SIRA = {
     'Ocak':1,'Şubat':2,'Mart':3,'Nisan':4,'Mayıs':5,'Haziran':6,
@@ -2774,29 +2801,23 @@ async def ben(token_data = Depends(token_dogrula)):
     return token_data
 
 @app.post("/auth/sifre-unuttum")
-async def sifre_unuttum(data: dict, background_tasks: BackgroundTasks):
-    """Giriş ekranındaki 'Şifremi Unuttum' akışı: kullanıcı kayıtlı mailini girer,
-    sistemde o mail varsa 1 saat geçerli bir sıfırlama bağlantısı mail atılır."""
+def sifre_unuttum(data: dict):
+    """Giriş ekranı 'Şifremi Unuttum': mail sistemde kayıtlıysa şifre sıfırlanır ve
+    kullanıcı adı + yeni rastgele şifre (5-12 karakter) o maile gönderilir."""
     mail = (data.get('mail') or '').strip()
     try:
         conn = baglanti_olustur()
         c = conn.cursor()
-        c.execute("SELECT kullanici_adi FROM kullanicilar WHERE mail=? AND aktif=1", (mail,))
-        satir = c.fetchone()
-        if satir:
-            kullanici_adi = satir['kullanici_adi']
-            token = secrets.token_urlsafe(32)
-            son_tarih = (datetime.utcnow() + timedelta(hours=1)).isoformat()
-            c.execute("UPDATE kullanicilar SET sifre_sifirlama_token=?, token_son_tarih=? WHERE kullanici_adi=?",
-                      (token, son_tarih, kullanici_adi))
-            conn.commit()
-            link = f"{FRONTEND_URL}/sifre-sifirla?token={token}"
-            background_tasks.add_task(_mail_gonder, mail, f"{UYGULAMA_KISA_ADI} - Şifre Sıfırlama",
-                f"Şifrenizi sıfırlamak için bağlantıya tıklayın (1 saat geçerlidir):\n{link}\n\nBu talebi siz yapmadıysanız mailinizi görmezden gelebilirsiniz.")
+        c.execute("SELECT kullanici_adi FROM kullanicilar WHERE LOWER(mail)=LOWER(?) AND aktif=1", (mail,))
+        satirlar = c.fetchall()
         conn.close()
+        for satir in satirlar:
+            if not _sifre_yenile_ve_gonder(satir['kullanici_adi'], mail):
+                return {"basarili": False, "hata": "Mail gönderilemedi, lütfen yöneticiye başvurun."}
     except Exception as e:
         print("sifre-unuttum hata:", e)
-    return {"basarili": True, "mesaj": "Eğer bu mail sistemde kayıtlıysa, sıfırlama bağlantısı gönderildi."}
+        return {"basarili": False, "hata": "İşlem yapılamadı, lütfen tekrar deneyin."}
+    return {"basarili": True, "mesaj": "Eğer bu mail sistemde kayıtlıysa, kullanıcı adınız ve yeni şifreniz gönderildi."}
 
 @app.post("/auth/sifre-sifirla-onayla")
 async def sifre_sifirla_onayla(data: dict):
@@ -2838,6 +2859,8 @@ async def sifre_degistir(data: dict, token_data = Depends(token_dogrula)):
         if not bcrypt.checkpw(data.get('eski_sifre', '').encode('utf-8'), kullanici['sifre_hash'].encode('utf-8')):
             raise HTTPException(status_code=400, detail="Mevcut şifre hatalı")
 
+        if len(data.get('yeni_sifre', '')) < 5:
+            raise HTTPException(status_code=400, detail="Yeni şifre en az 5 karakter olmalı")
         yeni_hash = bcrypt.hashpw(data.get('yeni_sifre', '').encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
         c.execute("UPDATE kullanicilar SET sifre_hash=? WHERE kullanici_adi=?",
                   (yeni_hash, token_data['sub']))
@@ -2859,54 +2882,55 @@ async def kullanicilari_listele():
     return [{"id": r['id'], "kullanici_adi": r['kullanici_adi'], "ad_soyad": r['ad_soyad'], "mail": r['mail'], "rol": r['rol'], "aktif": r['aktif'], "tarih": r['olusturma_tarihi']} for r in rows]
 
 @app.post("/admin/kullanici-ekle", dependencies=[Depends(rol_kontrol("admin"))])
-async def kullanici_ekle(data: dict, background_tasks: BackgroundTasks):
-    """Admin sadece kullanıcı adı/ad soyad/mail/rol girer; şifreyi admin görmez -
-    sistem rastgele bir şifre üretir ve mail adresine gönderir."""
+def kullanici_ekle(data: dict):
+    """Admin kullanıcı adı/ad soyad/mail/rol girer; şifreyi admin görmez - sistem
+    5-12 karakter rastgele şifre üretip kullanıcı adıyla birlikte maile gönderir.
+    Mail gönderilemezse kullanıcı oluşturulmaz (aksi halde kimse şifreyi bilemezdi)."""
     kullanici_adi = (data.get('kullanici_adi') or '').strip()
     mail = (data.get('mail') or '').strip()
-    if not kullanici_adi or not mail:
-        return {"basarili": False, "hata": "Kullanıcı adı ve mail zorunlu"}
+    rol = data.get('rol') or 'goruntuleyen'
+    if not kullanici_adi or not mail or '@' not in mail:
+        return {"basarili": False, "hata": "Kullanıcı adı ve geçerli bir mail zorunlu"}
+    if rol not in ("goruntuleyen", "yetkili", "admin"):
+        return {"basarili": False, "hata": "Geçersiz rol"}
     try:
-        yeni_sifre = _rastgele_sifre()
-        sifre_hash = bcrypt.hashpw(yeni_sifre.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
         conn = baglanti_olustur()
         c = conn.cursor()
+        c.execute("SELECT 1 FROM kullanicilar WHERE kullanici_adi=?", (kullanici_adi,))
+        if c.fetchone():
+            conn.close()
+            return {"basarili": False, "hata": "Bu kullanıcı adı zaten var"}
+        yeni_sifre = _rastgele_sifre()
         c.execute("""
             INSERT INTO kullanicilar (kullanici_adi, sifre_hash, ad_soyad, mail, rol)
             VALUES (?, ?, ?, ?, ?)
-        """, (kullanici_adi, sifre_hash, data.get('ad_soyad'), mail, data.get('rol')))
+        """, (kullanici_adi, bcrypt.hashpw(yeni_sifre.encode('utf-8'), bcrypt.gensalt()).decode('utf-8'),
+              data.get('ad_soyad'), mail, rol))
+        konu, govde = _sifre_maili(kullanici_adi, yeni_sifre, yeni_hesap=True)
+        if not _mail_gonder(mail, konu, govde):
+            conn.rollback()
+            conn.close()
+            return {"basarili": False, "hata": "Mail gönderilemedi, kullanıcı oluşturulmadı (SMTP ayarlarını kontrol edin)"}
         conn.commit()
         conn.close()
-        background_tasks.add_task(_mail_gonder, mail, f"{UYGULAMA_KISA_ADI} - Hesabınız Oluşturuldu",
-            f"Kullanıcı adınız: {kullanici_adi}\nGeçici şifreniz: {yeni_sifre}\n\n"
-            f"Giriş yaptıktan sonra dilerseniz şifrenizi değiştirebilir, unutursanız "
-            f"giriş ekranındaki 'Şifremi Unuttum' bağlantısıyla bu mail adresi üzerinden yeniden oluşturabilirsiniz.")
-        return {"basarili": True}
+        return {"basarili": True, "mesaj": f"Kullanıcı oluşturuldu, giriş bilgileri {mail} adresine gönderildi"}
     except Exception as e:
         return {"basarili": False, "hata": str(e)}
 
 @app.post("/admin/sifre-sifirla", dependencies=[Depends(rol_kontrol("admin"))])
-async def sifre_sifirla(data: dict, background_tasks: BackgroundTasks):
-    """Admin artık yeni şifreyi kendisi belirlemez/göremez - sadece mail sıfırlama bağlantısı tetikler."""
+def sifre_sifirla(data: dict):
+    """Admin şifreyi görmez: yeni rastgele şifre kullanıcının kayıtlı mailine gönderilir."""
     try:
         conn = baglanti_olustur()
         c = conn.cursor()
         c.execute("SELECT mail FROM kullanicilar WHERE kullanici_adi=?", (data.get('kullanici_adi'),))
         satir = c.fetchone()
-        if not satir or not satir['mail']:
-            conn.close()
-            return {"basarili": False, "hata": "Bu kullanıcının kayıtlı bir maili yok"}
-        mail = satir['mail']
-        token = secrets.token_urlsafe(32)
-        son_tarih = (datetime.utcnow() + timedelta(hours=1)).isoformat()
-        c.execute("UPDATE kullanicilar SET sifre_sifirlama_token=?, token_son_tarih=? WHERE kullanici_adi=?",
-                  (token, son_tarih, data.get('kullanici_adi')))
-        conn.commit()
         conn.close()
-        link = f"{FRONTEND_URL}/sifre-sifirla?token={token}"
-        background_tasks.add_task(_mail_gonder, mail, f"{UYGULAMA_KISA_ADI} - Şifre Sıfırlama",
-            f"Şifrenizi sıfırlamak için bağlantıya tıklayın (1 saat geçerlidir):\n{link}")
-        return {"basarili": True}
+        if not satir or not satir['mail']:
+            return {"basarili": False, "hata": "Bu kullanıcının kayıtlı bir maili yok"}
+        if not _sifre_yenile_ve_gonder(data.get('kullanici_adi'), satir['mail']):
+            return {"basarili": False, "hata": "Mail gönderilemedi, şifre değiştirilmedi (SMTP ayarlarını kontrol edin)"}
+        return {"basarili": True, "mesaj": f"Yeni şifre {satir['mail']} adresine gönderildi"}
     except Exception as e:
         return {"basarili": False, "hata": str(e)}
 

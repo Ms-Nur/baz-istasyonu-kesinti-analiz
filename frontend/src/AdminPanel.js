@@ -36,14 +36,13 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
   // Yeni kullanıcı form
   const [yeniKadi, setYeniKadi] = useState("");
   const [yeniAdSoyad, setYeniAdSoyad] = useState("");
-  const [yeniSifre, setYeniSifre] = useState("");
+  const [yeniMail, setYeniMail] = useState("");
   const [yeniRol, setYeniRol] = useState("goruntuleyen");
   const [ekleHata, setEkleHata] = useState("");
   const [ekleMesaj, setEkleMesaj] = useState("");
 
   // Şifre sıfırlama
   const [sifirKadi, setSifirKadi] = useState("");
-  const [yeniSifre2, setYeniSifre2] = useState("");
   const [sifirMesaj, setSifirMesaj] = useState("");
   const [sifirHata, setSifirHata] = useState("");
 
@@ -168,19 +167,19 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
   const kullaniciEkle = async () => {
     setEkleHata(""); setEkleMesaj("");
-    if (!yeniKadi || !yeniAdSoyad || !yeniSifre) {
+    if (!yeniKadi || !yeniAdSoyad || !yeniMail) {
       setEkleHata("Tüm alanlar zorunlu");
       return;
     }
     try {
       const res = await authFetch(`${API}/admin/kullanici-ekle`, {
         method: "POST",
-        body: JSON.stringify({ kullanici_adi: yeniKadi, ad_soyad: yeniAdSoyad, sifre: yeniSifre, rol: yeniRol }),
+        body: JSON.stringify({ kullanici_adi: yeniKadi, ad_soyad: yeniAdSoyad, mail: yeniMail, rol: yeniRol }),
       });
       const data = await res.json();
       if (data.basarili) {
-        setEkleMesaj("Kullanıcı başarıyla eklendi");
-        setYeniKadi(""); setYeniAdSoyad(""); setYeniSifre(""); setYeniRol("goruntuleyen");
+        setEkleMesaj(data.mesaj || "Kullanıcı eklendi, giriş bilgileri maile gönderildi");
+        setYeniKadi(""); setYeniAdSoyad(""); setYeniMail(""); setYeniRol("goruntuleyen");
         veriYukle();
       } else {
         setEkleHata(data.hata || "Hata oluştu");
@@ -192,19 +191,19 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
   const sifreSifirla = async () => {
     setSifirHata(""); setSifirMesaj("");
-    if (!sifirKadi || !yeniSifre2) {
-      setSifirHata("Tüm alanlar zorunlu");
+    if (!sifirKadi) {
+      setSifirHata("Kullanıcı seçin");
       return;
     }
     try {
       const res = await authFetch(`${API}/admin/sifre-sifirla`, {
         method: "POST",
-        body: JSON.stringify({ kullanici_adi: sifirKadi, yeni_sifre: yeniSifre2 }),
+        body: JSON.stringify({ kullanici_adi: sifirKadi }),
       });
       const data = await res.json();
       if (data.basarili) {
-        setSifirMesaj("Şifre başarıyla sıfırlandı");
-        setSifirKadi(""); setYeniSifre2("");
+        setSifirMesaj(data.mesaj || "Yeni şifre kullanıcının mailine gönderildi");
+        setSifirKadi("");
       } else {
         setSifirHata(data.hata || "Hata oluştu");
       }
@@ -457,7 +456,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
               <tr>
-                {["Kullanıcı Adı", "Ad Soyad", "Rol", "Durum", "Kayıt Tarihi", "İşlem"].map(h => (
+                {["Kullanıcı Adı", "Ad Soyad", "Mail", "Rol", "Durum", "Kayıt Tarihi", "İşlem"].map(h => (
                   <th key={h} style={{ padding: "8px 12px", background: "#F1F5F9",
                     textAlign: "left", borderBottom: "1px solid #E2E8F0", fontSize: 12 }}>{h}</th>
                 ))}
@@ -470,6 +469,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                     {k.kullanici_adi}
                   </td>
                   <td style={{ padding: "10px 12px", borderBottom: "1px solid #F1F5F9" }}>{k.ad_soyad}</td>
+                  <td style={{ padding: "10px 12px", borderBottom: "1px solid #F1F5F9", fontSize: 12, color: "#64748B" }}>{k.mail || "-"}</td>
                   <td style={{ padding: "10px 12px", borderBottom: "1px solid #F1F5F9" }}>
                     <span style={{ padding: "2px 8px", borderRadius: 99, fontSize: 11,
                       background: ROL_RENK[k.rol]?.bg, color: ROL_RENK[k.rol]?.text, fontWeight: 600 }}>
@@ -520,9 +520,9 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                 style={{ width: "100%", padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, boxSizing: "border-box" }} />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Başlangıç Şifresi</div>
-              <input type="password" value={yeniSifre} onChange={e => setYeniSifre(e.target.value)}
-                placeholder="••••••••"
+              <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Mail Adresi</div>
+              <input type="email" value={yeniMail} onChange={e => setYeniMail(e.target.value)}
+                placeholder="ornek@mail.com"
                 style={{ width: "100%", padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, boxSizing: "border-box" }} />
             </div>
             <div>
@@ -539,8 +539,11 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
             <button onClick={kullaniciEkle}
               style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6,
                 padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-              Kullanıcı Ekle
+              Kullanıcı Ekle ve Şifreyi Mail Gönder
             </button>
+            <div style={{ fontSize: 11, color: "#64748B" }}>
+              Şifre sistem tarafından 5-12 karakter rastgele oluşturulur ve kullanıcı adıyla birlikte bu adrese gönderilir.
+            </div>
           </div>
         </div>
       )}
@@ -560,18 +563,15 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                 ))}
               </select>
             </div>
-            <div>
-              <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Yeni Şifre</div>
-              <input type="password" value={yeniSifre2} onChange={e => setYeniSifre2(e.target.value)}
-                placeholder="••••••••"
-                style={{ width: "100%", padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, boxSizing: "border-box" }} />
+            <div style={{ fontSize: 11, color: "#64748B" }}>
+              Yeni şifre 5-12 karakter rastgele oluşturulup kullanıcının kayıtlı mail adresine gönderilir.
             </div>
             {sifirHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {sifirHata}</div>}
             {sifirMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {sifirMesaj}</div>}
             <button onClick={sifreSifirla}
               style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
                 padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-              Şifreyi Sıfırla
+              Şifreyi Sıfırla ve Mail Gönder
             </button>
           </div>
         </div>
