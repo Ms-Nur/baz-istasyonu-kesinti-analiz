@@ -18,6 +18,32 @@ window.fetch = async (...args) => {
   return yanit;
 };
 
+// 15 dk hareketsizlik / sayfa kapalı kalma -> otomatik çıkış.
+// Son işlem zamanı localStorage'da tutulur; sayfa 15 dk'dan sonra açılırsa da çıkış yapılır.
+const BOSTA_LIMIT_MS = 15 * 60 * 1000;
+const cikisYap = () => {
+  localStorage.removeItem("token");
+  localStorage.removeItem("kullanici");
+  localStorage.removeItem("sonIslem");
+  window.location.reload();
+};
+const sonIslemOku = () => Number(localStorage.getItem("sonIslem") || 0);
+if (localStorage.getItem("token") && Date.now() - sonIslemOku() > BOSTA_LIMIT_MS) {
+  localStorage.removeItem("token");
+  localStorage.removeItem("kullanici");
+}
+localStorage.setItem("sonIslem", String(Date.now()));
+let _sonYazma = 0;
+const islemKaydet = () => {
+  const simdi = Date.now();
+  if (simdi - _sonYazma > 10000) { _sonYazma = simdi; localStorage.setItem("sonIslem", String(simdi)); }
+};
+["click", "keydown", "mousemove", "scroll", "touchstart"].forEach(ev =>
+  window.addEventListener(ev, islemKaydet, { passive: true }));
+setInterval(() => {
+  if (localStorage.getItem("token") && Date.now() - sonIslemOku() > BOSTA_LIMIT_MS) cikisYap();
+}, 30000);
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
