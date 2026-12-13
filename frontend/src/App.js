@@ -211,7 +211,8 @@ function App() {
   const yillarGetir = async () => {
     try {
       const res = await authFetch(`${API}/karsilastirma/yillar`);
-      const yillar = await res.json();
+      const veri = await res.json();
+      const yillar = Array.isArray(veri) ? veri : [];
       setMevcutYillar(yillar);
       if (Array.isArray(yillar) && yillar.length) {
         authFetch(`${API}/karsilastirma?yillar=${yillar.join(',')}`).then(r => r.json())
