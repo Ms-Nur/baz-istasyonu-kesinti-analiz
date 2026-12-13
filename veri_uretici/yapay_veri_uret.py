@@ -383,6 +383,13 @@ def revize_satirlari(olaylar, mains_ek, bas_gun=None, son_gun=None):
                 teknoloji=e['cell'], ekipman=e['ekip'], aku=s['aku_str'], etki_kodu=etki_kodu, kok=e['kok'],
                 bkp_k=bkp_k, ay=AYLAR[gun.month - 1], ust=ust, alt=alt, saha_durumu=s['saha_durumu'],
                 g3=g3, m2=e['mains'], il=s['il']))
+    # aynı saha aynı gün tek satır: kesintisi en uzun olan kalır
+    enuzun = {}
+    for r in rows:
+        k = (r['sid'], r['tarih'])
+        if k not in enuzun or r['sure_sn'] > enuzun[k]['sure_sn']:
+            enuzun[k] = r
+    rows = list(enuzun.values())
     # yıllık / haftalık sayılar ve kod dağılımı
     yil_say = Counter(r['sid'] for r in rows)
     hafta_say = Counter((r['sid'], r['week']) for r in rows)
