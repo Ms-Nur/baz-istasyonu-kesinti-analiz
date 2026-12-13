@@ -4,6 +4,7 @@ import KpiTrafikAvailability from "./KpiTrafikAvailability";
 import AkuTakip from "./AkuTakip";
 import SicaklikTakip from "./SicaklikTakip";
 import AksiyonTakip from "./AksiyonTakip";
+import AkademikAnaliz from "./AkademikAnaliz";
 import Giris from "./Giris";
 import SifreSifirla from "./SifreSifirla";
 import AdminPanel from "./AdminPanel";
@@ -597,6 +598,7 @@ function App() {
           ["aku", "🔋 Akü Takip", "goruntuleyen"],
           ["sicaklik", "🌡️ Sıcaklık Takip", "goruntuleyen"],
           ["aksiyon", "📈 Aksiyon Takip", "goruntuleyen"],
+          ["akademik", "🎓 Akademik Analiz", "goruntuleyen"],
           ["admin", "⚙️ Admin", "admin"],
         ].filter(([, , minRol]) => {
           const rolSira = { goruntuleyen: 1, yetkili: 2, admin: 3 };
@@ -1441,6 +1443,7 @@ function App() {
       {aktifEkran === "aku" && <AkuTakip rol={kullanici.rol} />}
       {aktifEkran === "sicaklik" && <SicaklikTakip rol={kullanici.rol} />}
       {aktifEkran === "aksiyon" && <AksiyonTakip />}
+      {aktifEkran === "akademik" && <AkademikAnaliz />}
       {aktifEkran === "admin" && kullanici.rol === "admin" && (
         <AdminPanel onVeriDegisti={() => { istatistikGetir(); karsilastirmaGetir(); }} />
       )}

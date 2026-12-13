@@ -1,0 +1,139 @@
+{
+ "gurultu": {
+  "aciklama": "Geçmiş enerji kesintisi kayıtlarının p oranı bozulduğunda \"sonraki kesintide backup ≤ 60 dk\" tahmininin test F1 skoru (örnek ve etiketler temiz veriden). Hata türleri: eksik_mains, saat_kaymasi, yanlis_kok_sebep, anlik_alarm.",
+  "tekrar": 5,
+  "test_baslangic": "2026-01-01",
+  "sonuclar": [
+   {
+    "hata_orani": 0.0,
+    "kural_f1": 0.554,
+    "kural_std": 0.0,
+    "rf_f1": 0.643,
+    "rf_std": 0.072,
+    "lr_f1": 0.636,
+    "lr_std": 0.0
+   },
+   {
+    "hata_orani": 0.05,
+    "kural_f1": 0.544,
+    "kural_std": 0.025,
+    "rf_f1": 0.645,
+    "rf_std": 0.021,
+    "lr_f1": 0.576,
+    "lr_std": 0.05
+   },
+   {
+    "hata_orani": 0.1,
+    "kural_f1": 0.545,
+    "kural_std": 0.039,
+    "rf_f1": 0.659,
+    "rf_std": 0.036,
+    "lr_f1": 0.508,
+    "lr_std": 0.082
+   },
+   {
+    "hata_orani": 0.15,
+    "kural_f1": 0.584,
+    "kural_std": 0.01,
+    "rf_f1": 0.683,
+    "rf_std": 0.023,
+    "lr_f1": 0.496,
+    "lr_std": 0.073
+   },
+   {
+    "hata_orani": 0.2,
+    "kural_f1": 0.54,
+    "kural_std": 0.024,
+    "rf_f1": 0.614,
+    "rf_std": 0.055,
+    "lr_f1": 0.51,
+    "lr_std": 0.086
+   },
+   {
+    "hata_orani": 0.25,
+    "kural_f1": 0.611,
+    "kural_std": 0.034,
+    "rf_f1": 0.604,
+    "rf_std": 0.056,
+    "lr_f1": 0.429,
+    "lr_std": 0.077
+   },
+   {
+    "hata_orani": 0.3,
+    "kural_f1": 0.564,
+    "kural_std": 0.036,
+    "rf_f1": 0.595,
+    "rf_std": 0.026,
+    "lr_f1": 0.533,
+    "lr_std": 0.085
+   }
+  ],
+  "olusturma": "2026-12-13 19:43"
+ },
+ "performans": {
+  "aciklama": "A) Satır satır ve paketli (execute_batch) veritabanı yazma süreleri; uzak süre = yerel + gidiş-dönüş x 25 ms. B) Analiz algoritmalarının saha sayısına göre süreleri.",
+  "rtt_ms": 25.0,
+  "paket_boyutu": 1000,
+  "yazma": [
+   {
+    "satir": 1000,
+    "tek_tek_yerel_sn": 0.06,
+    "paketli_yerel_sn": 0.012,
+    "tek_tek_uzak_sn": 25.1,
+    "paketli_uzak_sn": 0.04,
+    "gidis_donus_tek_tek": 1000,
+    "gidis_donus_paketli": 1,
+    "hizlanma_uzak": 627.5
+   },
+   {
+    "satir": 5000,
+    "tek_tek_yerel_sn": 0.294,
+    "paketli_yerel_sn": 0.049,
+    "tek_tek_uzak_sn": 125.3,
+    "paketli_uzak_sn": 0.17,
+    "gidis_donus_tek_tek": 5000,
+    "gidis_donus_paketli": 5,
+    "hizlanma_uzak": 737.1
+   },
+   {
+    "satir": 20000,
+    "tek_tek_yerel_sn": 1.36,
+    "paketli_yerel_sn": 0.232,
+    "tek_tek_uzak_sn": 501.4,
+    "paketli_uzak_sn": 0.73,
+    "gidis_donus_tek_tek": 20000,
+    "gidis_donus_paketli": 20,
+    "hizlanma_uzak": 686.8
+   }
+  ],
+  "algoritmalar": [
+   {
+    "saha": 60,
+    "kesinti_satiri": 1122,
+    "aku_ml_veri_seti_sn": 2.26,
+    "aku_ml_ornek": 510,
+    "aku_ml_egitim_test_sn": 2.61,
+    "topsis_sn": 0.019
+   },
+   {
+    "saha": 120,
+    "kesinti_satiri": 2244,
+    "aku_ml_veri_seti_sn": 4.93,
+    "aku_ml_ornek": 1020,
+    "aku_ml_egitim_test_sn": 1.81,
+    "topsis_sn": 0.021
+   },
+   {
+    "saha": 240,
+    "kesinti_satiri": 4488,
+    "aku_ml_veri_seti_sn": 9.25,
+    "aku_ml_ornek": 2040,
+    "aku_ml_egitim_test_sn": 1.99,
+    "topsis_sn": 0.017
+   }
+  ],
+  "kpi_anomali_sn": 0.361,
+  "kpi_gun_sayisi": 1096,
+  "olusturma": "2026-12-13 19:44"
+ }
+}

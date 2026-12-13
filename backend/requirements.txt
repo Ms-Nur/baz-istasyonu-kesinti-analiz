@@ -9,3 +9,6 @@ openpyxl
 Pillow
 matplotlib
 numpy
+scikit-learn
+statsmodels
+scipy

@@ -27,6 +27,8 @@ backend/            FastAPI uygulaması
   export_motor.py   Revize/Özet Format/AVB Excel rapor üretimi
   veritabani.py     PostgreSQL şeması ve toplu (bulk) yazma
   admin_olustur.py  İlk admin kullanıcısı (şifre ortam değişkeninden)
+  analitik/         Akademik katkı modülleri: aku_ml, kpi_anomali, oncelik (AHP/TOPSIS)
+  deneyler/         Performans ve gürültü/dayanıklılık deney scriptleri + sonuclar.json
   data/             Şablonlar: referans.xlsx, revize_2025/2026.xlsx (yapay)
 frontend/           React arayüzü (src/config.js: bölge/il adları)
 ornek_veri/         Sisteme yüklenecek yapay örnek dosyalar
@@ -84,6 +86,23 @@ gcloud run deploy baz-analiz --source . --region europe-west1 --allow-unauthenti
 - **Trafik availability (AVB)** = 100 − cluster kaybı / cluster toplam trafiği × 100; hedef-1/2 = yıllık P25/P50.
 - KPI exceli gerçek formattaki gibi karışık sayı biçimleri içerir (`99,973` metin ve noktası düşmüş `99973`); sistem bunları normalize eder.
 
+## Akademik analiz modülleri ("🎓 Akademik Analiz" sekmesi)
+
+| Modül | Yöntem | Değerlendirme |
+|---|---|---|
+| `analitik/aku_ml.py` | Sonraki enerji kesintisinde backup ≤ 60 dk tahmini; 17 özellik (son 3 ort. backup, backup eğimi, akü tipi/adedi, mevsim, kesinti sıklığı…), Lojistik Regresyon ve Random Forest | Zamana göre ayrım (eğitim < son yıl ≤ test); Precision/Recall/F1, ROC-AUC, PR-AUC; mevcut kural tabanlı yöntemle karşılaştırma |
+| `analitik/kpi_anomali.py` | STL (periyot 7, trend 31) + robust z-skor (MAD, z ≤ −5); karşılaştırma: Isolation Forest | ≥ 6 kesintili "olay günleri"ne göre P/R/F1; her anomali günü kesintilerle eşleştirilir |
+| `analitik/oncelik.py` | AHP (Saaty 1–9, özvektör, CR) + TOPSIS; 6 kriter (gelir, SPOF, kesinti sayısı/süresi, ort. backup, data kaybı) | Mevcut "Σ süre × gelir" sırasıyla Spearman ρ ve ilk 10 örtüşmesi |
+| `deneyler/gurultu_testi.py` | Geçmiş kayıtların %0–30'u bozulur (eksik mains, saat kayması, yanlış kök sebep, anlık alarm) | Kural / LR / RF test F1'i (5 tekrar ort. ± std) |
+| `deneyler/performans_olcum.py` | Satır satır vs paketli (execute_batch) DB yazma; algoritmaların saha sayısıyla ölçeklenmesi | Süre (sn), gidiş-dönüş sayısı, hızlanma |
+
+Deneyleri yeniden üretmek (sonuçlar `backend/deneyler/sonuclar.json`'a yazılır, arayüz buradan okur):
+```bash
+cd backend
+DATABASE_URL=... python -m deneyler.gurultu_testi
+DATABASE_URL=... python -m deneyler.performans_olcum --rtt 25
+```
+
 ## Yapay veri üretimi
 
 ```bash
@@ -91,6 +110,6 @@ cd veri_uretici
 CIKTI=cikti python yapay_veri_uret.py     # 2024-2026 revize, günlük data, cluster kayıp, AVB, KPI, referans
 cd ../frontend/src && python ../../veri_uretici/geojson_uret.py   # şematik harita
 ```
-Üreteç (seed sabit, tekrarlanabilir); zayıf akülü (kısa backup) ve klima sorunlu senaryo sahaları, fırtına (anomali) günleri, gece yarısını aşan kesintiler ve elenmesi gereken gürültü alarmları içerir. Doğru cevap üretici tarafından bilindiği için algoritmaların doğruluğu ölçülebilir.
+Üreteç (seed sabit, tekrarlanabilir); akü sağlık/yaşlanma modeli (backup = kapasite × sağlık × mevsim × yük; sağlık yıllık %6–22 düşer, %25'te akü yenilenir), zayıf akülü (hızlı yaşlanan) ve klima sorunlu senaryo sahaları, fırtına (anomali) günleri, gece yarısını aşan kesintiler ve elenmesi gereken gürültü alarmları içerir. Doğru cevap üretici tarafından bilindiği için algoritmaların doğruluğu ölçülebilir.
 
 ![Şematik harita](docs/sematik_harita.png)

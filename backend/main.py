@@ -4704,6 +4704,105 @@ def dashboard_cluster_reason_detay_indir(cluster: str, reason: str, yil: int = N
     except Exception as e:
         return {"hata": str(e)}
 
+
+# ============================================================================
+# AKADEMİK ANALİZ (bitirme projesi katkıları) - analitik/ paketi
+#   /analitik/aku-ml        : ML ile akü (kısa backup) arıza tahmini, kural tabanlı karşılaştırma
+#   /analitik/kpi-anomali   : STL + robust z / Isolation Forest ile KPI anomali günleri
+#   /analitik/saha-oncelik  : AHP + TOPSIS çok kriterli saha önceliklendirme
+#   /analitik/deneyler      : performans ve gürültü/dayanıklılık deney sonuçları (JSON)
+# Ağır hesaplar veri imzasına (satır sayısı + son yükleme zamanı) göre önbelleğe alınır.
+# ============================================================================
+_ANALITIK_ONBELLEK = {}
+
+
+def _veri_imzasi(tablo: str) -> str:
+    conn = baglanti_olustur()
+    try:
+        c = conn.cursor()
+        c.execute(f"SELECT COUNT(*) AS n, MAX(yukleme_tarihi) AS t FROM {tablo}")
+        r = c.fetchone()
+        return f"{r['n']}|{r['t']}"
+    finally:
+        conn.close()
+
+
+def _onbellekli(anahtar, hesapla):
+    if anahtar in _ANALITIK_ONBELLEK:
+        return _ANALITIK_ONBELLEK[anahtar]
+    sonuc = hesapla()
+    if len(_ANALITIK_ONBELLEK) > 50:
+        _ANALITIK_ONBELLEK.clear()
+    _ANALITIK_ONBELLEK[anahtar] = sonuc
+    return sonuc
+
+
+@app.get("/analitik/aku-ml")
+def analitik_aku_ml(token_data = Depends(rol_kontrol("goruntuleyen"))):
+    from analitik import aku_ml
+    try:
+        def hesapla():
+            conn = baglanti_olustur()
+            df = df_oku("SELECT site_id, tarih, backup, problem_turu, aku_bilgisi, gelir, spof, il, cluster FROM kesintiler", conn)
+            conn.close()
+            return aku_ml.analiz(df)
+        return _onbellekli(("aku_ml", _veri_imzasi("kesintiler")), hesapla)
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
+@app.get("/analitik/kpi-anomali")
+def analitik_kpi_anomali(metrik: str = "kpi_2g3g", yil: Optional[int] = None, bolge: str = BOLGE,
+                         token_data = Depends(rol_kontrol("goruntuleyen"))):
+    from analitik import kpi_anomali
+    if metrik not in kpi_anomali.METRIKLER:
+        return {"hata": "Geçersiz metrik"}
+    try:
+        def hesapla():
+            conn = baglanti_olustur()
+            kpi = df_oku(f"SELECT tarih, {metrik} FROM kpi_trafik WHERE UPPER(bolge)=?", conn, params=[bolge.strip().upper()])
+            kes = df_oku("SELECT site_id, tarih, reason_yeni_format, data3g, data4g FROM kesintiler", conn)
+            conn.close()
+            return kpi_anomali.analiz(kpi, kes, metrik, yil)
+        anahtar = ("kpi_anomali", metrik, yil, bolge, _veri_imzasi("kpi_trafik"), _veri_imzasi("kesintiler"))
+        return _onbellekli(anahtar, hesapla)
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
+@app.get("/analitik/saha-oncelik")
+def analitik_saha_oncelik(yil: Optional[int] = None, agirliklar: Optional[str] = None,
+                          token_data = Depends(rol_kontrol("goruntuleyen"))):
+    """agirliklar: 'gelir,spof,kesinti_sayisi,kesinti_saat,ort_backup_dk,data_kayip_mb' sırasıyla 6 sayı (boş = AHP)."""
+    from analitik import oncelik
+    try:
+        w = [float(x) for x in agirliklar.split(',')] if agirliklar else None
+        yil = yil or (max(_db_yillari()) if _db_yillari() else _guncel_yil())
+        conn = baglanti_olustur()
+        kes = df_oku("SELECT * FROM kesintiler WHERE yil=?", conn, params=[yil])
+        conn.close()
+        sonuc = oncelik.analiz(kes, w)
+        sonuc['yil'] = yil
+        return sonuc
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
+@app.get("/analitik/deneyler")
+def analitik_deneyler(token_data = Depends(rol_kontrol("goruntuleyen"))):
+    import json as _json
+    yol = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deneyler", "sonuclar.json")
+    if not os.path.exists(yol):
+        return {"hata": "Deney sonuçları henüz üretilmedi (deneyler/ klasöründeki scriptleri çalıştırın)"}
+    with open(yol, encoding="utf-8") as f:
+        return _json.load(f)
+
+
+# React build EN SONDA bağlanır: "/" mount'u kendisinden sonra tanımlanan tüm
+# endpoint'leri gölgeler (ör. /analitik/*), bu yüzden dosyanın en altında kalmalı.
 from fastapi.staticfiles import StaticFiles
 
 if os.path.isdir("static"):  # Docker imajında React build buraya kopyalanır

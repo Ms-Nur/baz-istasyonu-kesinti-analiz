@@ -1,4 +1,4 @@
-"""Proje 2 - Yapay veri üreteci v3 (2024-2026, data lost MB + cluster etki %, gerçek kayıp/AVB/KPI formatları).
+"""Proje 2 - Yapay veri üreteci v4 (v3 + akü sağlık/yaşlanma modeli ile backup süreleri) (2024-2026, data lost MB + cluster etki %, gerçek kayıp/AVB/KPI formatları).
 Gerçek dosya formatlarını (data.xlsx: Data+Sayfa1, revize.xlsx: 7 sheet) birebir taklit eder.
 Türetilmiş kolonlar Proje 1 (excel_motor.sayfa1_oku / export_motor) mantığıyla hesaplanır.
 Tüm saha/il/ilçe/kurum isimleri anonim ve rastgeledir. seed=2026 -> tekrarlanabilir."""
@@ -85,6 +85,47 @@ _BACKUP_KOVA = {'<1 saat': lambda: _bk.choices(['0 Saat', '0-1 saat'], weights=[
                 '4+ saat': lambda: '4-5 saat'}
 for s in SAHALAR:
     s['backup_ref'] = _BACKUP_KOVA[s['backup_ref']]()
+
+# ------------------------------------------------------------------ v4: akü sağlık (yaşlanma) modeli
+# Her sahanın aküsü için: başlangıç kapasitesi C0 (tam sağlıkta backup, dk), başlangıç
+# sağlığı h0 ve yıllık kapasite kaybı r. Sağlık zamanla doğrusal düşer; %25'e inince
+# 1-3 ay içinde akü yenilenir (sağlık 1,0'a döner). Kışın soğuk (x0,85) ve yazın sıcak
+# (x0,90) kapasiteyi düşürür. Zayıf akü senaryosundaki sahalar 3-4 kat hızlı yaşlanır.
+# backup = C0 x sağlık x mevsim x yük(0,85-1,15) + N(0, 6 dk)   -> ML için öğrenilebilir sinyal
+_bm = random.Random(31)
+AKU_REF = D(2024, 1, 1)
+for s in SAHALAR:
+    if not s['aku_tip']:
+        s['C0'] = _bm.uniform(0, 8)
+    elif s['aku_tip'] == 'Lityum':
+        s['C0'] = _bm.uniform(100, 150) * s['aku_adet'] ** 0.7
+    else:
+        s['C0'] = _bm.uniform(90, 150) if s['aku_adet'] <= 12 else _bm.uniform(160, 260)
+    zayif = s in ZAYIF_AKU
+    s['h0'] = _bm.uniform(0.55, 0.8) if zayif else _bm.uniform(0.7, 1.0)
+    s['r'] = _bm.uniform(0.45, 0.7) if zayif else _bm.uniform(0.06, 0.22)
+    s['gecikme'] = _bm.uniform(0.08, 0.25)  # yenileme gecikmesi (yıl)
+_ak = random.Random(57)
+
+
+def aku_saglik(s, gun):
+    y = (gun - AKU_REF).days / 365.0
+    h0, bas = s['h0'], 0.0
+    while True:
+        h = h0 - s['r'] * (y - bas)
+        if h >= 0.25:
+            return h
+        yenileme = bas + (h0 - 0.25) / s['r'] + s['gecikme']
+        if y < yenileme:
+            return max(h, 0.05)
+        h0, bas = 1.0, yenileme
+
+
+def aku_backup_dk(s, gun):
+    mevsim = 0.85 if gun.month in (12, 1, 2) else (0.90 if gun.month in (6, 7, 8) else 1.0)
+    v = s['C0'] * aku_saglik(s, gun) * mevsim * _ak.uniform(0.85, 1.15) + _ak.gauss(0, 6)
+    return int(min(600, max(0, round(v))))
+
 
 # ------------------------------------------------------------------ taksonomi (Etki Analiz Kodları)
 # BÖLGE KÖK SEBEP -> (Etki Analiz Kodu, Alt Dal Kırılım, Üst kırılım)
@@ -200,6 +241,9 @@ def olay_uret(saha, gun, prob=None, backup_dk=None, sure_dk=None, bas_saat=None)
     if prob.endswith('ELEKTRIK KESINTISI.') or prob.startswith('GEÇİŞ'):
         if backup_dk is None:
             backup_dk = random.choice([random.randint(0, 55), random.randint(60, 120), random.randint(120, 300)])
+        # v4: backup süresi akü sağlık modelinden gelir (yukarıdaki rastgele çekiliş yalnız
+        # ana rastgele dizinin -> diğer tüm verilerin aynı kalması için korunur)
+        backup_dk = aku_backup_dk(saha, gun)
         m_bas = bas - TD(minutes=backup_dk)
         e['mains'] = dict(kno=kayit_no(), bas=m_bas, bit=bit - TD(minutes=random.randint(0, 15)),
                           prob=random.choice(['ELEKTRIK KESINTISI', 'ELEKTRIK KESINTISI', 'SES_MAINS_KONTROL']))
