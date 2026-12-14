@@ -4814,6 +4814,138 @@ def analitik_deneyler(token_data = Depends(rol_kontrol("goruntuleyen"))):
     return sonuc or {"hata": "Deney sonuçları henüz üretilmedi"}
 
 
+# ============================================================================
+# KONTROL MERKEZİ (yeni arayüzün ana ekranı) ve SAHA ÖZET KARTI
+# Yeni hesap YOK: mevcut kesinti, akü, KPI anomali ve AHP-TOPSIS sonuçlarını
+# bir araya getirir. Ağır kısımlar veri imzasına göre önbellekten gelir.
+# ============================================================================
+def _oncelik_tam(yil: int) -> dict:
+    """Seçili yılın tüm sahalar için AHP-TOPSIS sıralaması (önbellekli)."""
+    from analitik import oncelik
+
+    def hesapla():
+        conn = baglanti_olustur()
+        kes = df_oku("SELECT * FROM kesintiler WHERE yil=?", conn, params=[yil])
+        conn.close()
+        r = oncelik.analiz(kes, None, ilk_n=100000)
+        return {'saha_sayisi': r['saha_sayisi'], 'sira': {x['site_id']: x for x in r['siralama']},
+                'ilk': [{'site_id': x['site_id'], 'sira': x['topsis_sira'], 'il': x['il']} for x in r['siralama'][:5]]}
+    return _onbellekli(("oncelik_tam", yil, _veri_imzasi("kesintiler")), hesapla)
+
+
+def _aku_durum_sozluk() -> dict:
+    return _onbellekli(("aku_durum", _veri_imzasi("kesintiler")),
+                       lambda: {a['site_id']: a['durum'] for a in _aku_analiz_hesapla(None) if a.get('site_id')})
+
+
+def _referans_saha_sayilari() -> dict:
+    try:
+        if os.path.exists(REFERANS_DOSYA):
+            sayac = {}
+            for _, (il, _ilce) in saha_bilgileri_sozluk_oku(REFERANS_DOSYA).items():
+                sayac[il] = sayac.get(il, 0) + 1
+            return sayac
+    except Exception as e:
+        print("referans saha sayisi okunamadi:", e)
+    return {}
+
+
+@app.get("/merkez/ozet")
+def merkez_ozet(token_data = Depends(rol_kontrol("goruntuleyen"))):
+    """Ana ekran: il blokları, Bugün paneli ve son kesintiler şeridi."""
+    try:
+        yillar = _db_yillari()
+        yil = max(yillar) if yillar else _guncel_yil()
+        conn = baglanti_olustur()
+        son = df_oku("SELECT MAX(tarih) AS t FROM kesintiler", conn)
+        son_tarih = str(son.iloc[0]['t'])[:10] if not son.empty and son.iloc[0]['t'] else None
+        bas30 = (pd.to_datetime(son_tarih) - pd.Timedelta(days=29)).strftime('%Y-%m-%d') if son_tarih else '1900-01-01'
+        il_df = df_oku("""SELECT il,
+                SUM(CASE WHEN yil=? THEN 1 ELSE 0 END) AS yil_kesinti,
+                SUM(CASE WHEN tarih>=? THEN 1 ELSE 0 END) AS son30,
+                SUM(CASE WHEN tarih=? THEN 1 ELSE 0 END) AS son_gun,
+                COUNT(DISTINCT site_id) AS kesintili_saha
+            FROM kesintiler WHERE il IS NOT NULL AND il<>'' GROUP BY il""", conn, params=[yil, bas30, son_tarih or ''])
+        serit = df_oku("""SELECT site_id, tarih, reason_yeni_format, kesinti_sure_saat, il FROM kesintiler
+            ORDER BY tarih DESC, kesinti_baslangic DESC LIMIT 15""", conn)
+        conn.close()
+
+        ref = _referans_saha_sayilari()
+        iller = []
+        for _, r in il_df.iterrows():
+            saha = int(ref.get(r['il'], 0) or r['kesintili_saha'] or 0)
+            iller.append({'il': r['il'], 'saha': saha, 'yil_kesinti': int(r['yil_kesinti'] or 0),
+                          'son30': int(r['son30'] or 0), 'son_gun': int(r['son_gun'] or 0),
+                          'oran30': (float(r['son30'] or 0) / saha) if saha else 0.0})
+        ort = (sum(i['son30'] for i in iller) / max(1, sum(i['saha'] for i in iller))) if iller else 0
+        for i in iller:  # renk: son 30 günde saha başına kesinti, bölge ortalamasına göre
+            k = i['oran30'] / ort if ort else 0
+            i['durum'] = 'kritik' if k >= 1.25 else ('dikkat' if k >= 1.0 else 'normal')
+            i['oran30'] = round(i['oran30'], 3)
+        iller.sort(key=lambda x: x['il'])
+
+        aku = _aku_durum_sozluk()
+        kritik_aku = sum(1 for d in aku.values() if d in ('Kritik', 'Tekrar Uyarı'))
+
+        anomali = None
+        try:
+            r = analitik_kpi_anomali(metrik="kpi_2g3g", yil=None, bolge=BOLGE, token_data=token_data)
+            gunler = [g for g in (r.get('anomali_gunleri') or []) if g.get('kayan_medyan')]
+            if gunler:
+                g = gunler[0]
+                anomali = {'tarih': g['tarih'], 'deger': g['deger'], 'z': g['z']}
+        except Exception as e:
+            print("anomali ozeti alinamadi:", e)
+
+        onc = _oncelik_tam(yil)
+        return {
+            'yil': yil, 'son_tarih': son_tarih, 'iller': iller,
+            'toplam_saha': sum(i['saha'] for i in iller), 'yil_kesinti': sum(i['yil_kesinti'] for i in iller),
+            'kritik_aku': kritik_aku, 'son_anomali': anomali,
+            'oncelikli': onc['ilk'][:3], 'oncelik_saha_sayisi': onc['saha_sayisi'],
+            'serit': [{'site_id': x['site_id'], 'tarih': str(x['tarih'])[:10], 'neden': x['reason_yeni_format'] or '-',
+                       'sure': round(float(x['kesinti_sure_saat'] or 0), 1)} for _, x in serit.iterrows()],
+        }
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
+@app.get("/saha-ozet/{site_id}")
+def saha_ozet(site_id: str, token_data = Depends(rol_kontrol("goruntuleyen"))):
+    """Saha kartı: kesinti, akü, KPI etkisi (data kaybı) ve öncelik sırası tek yerde."""
+    try:
+        sid = site_id.strip().upper()
+        yillar = _db_yillari()
+        yil = max(yillar) if yillar else _guncel_yil()
+        conn = baglanti_olustur()
+        k = df_oku("""SELECT site_id, tarih, yil, il, ilce, reason_yeni_format, kesinti_sure_saat, data3g, data4g
+            FROM kesintiler WHERE UPPER(site_id)=? ORDER BY tarih DESC""", conn, params=[sid])
+        conn.close()
+        if k.empty:
+            return {"bulunamadi": True, "site_id": sid}
+        ky = k[k['yil'] == yil]
+        sebep = ky['reason_yeni_format'].fillna('-').value_counts().head(2)
+        onc = _oncelik_tam(yil)['sira'].get(k.iloc[0]['site_id'])
+        aku_durum = _aku_durum_sozluk().get(k.iloc[0]['site_id'])
+        kayip = pd.to_numeric(ky['data3g'], errors='coerce').fillna(0).sum() + pd.to_numeric(ky['data4g'], errors='coerce').fillna(0).sum()
+        return {
+            'site_id': k.iloc[0]['site_id'], 'il': k.iloc[0]['il'], 'ilce': k.iloc[0]['ilce'], 'yil': yil,
+            'son_kesinti': str(k.iloc[0]['tarih'])[:10],
+            'kesinti_sayisi': int(len(ky)), 'tum_yillar_kesinti': int(len(k)),
+            'kesinti_saat': round(float(pd.to_numeric(ky['kesinti_sure_saat'], errors='coerce').fillna(0).sum()), 1),
+            'baskin_sebep': ', '.join(f'{i} ({v})' for i, v in sebep.items()) or '-',
+            'ort_backup_dk': onc['ort_backup_dk'] if onc else None, 'aku_durum': aku_durum,
+            'data_kayip_mb': round(float(kayip)),
+            'topsis_sira': onc['topsis_sira'] if onc else None, 'mevcut_sira': onc['mevcut_sira'] if onc else None,
+            'oncelik_saha_sayisi': _oncelik_tam(yil)['saha_sayisi'],
+        }
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
+
 # React build EN SONDA bağlanır: "/" mount'u kendisinden sonra tanımlanan tüm
 # endpoint'leri gölgeler (ör. /analitik/*), bu yüzden dosyanın en altında kalmalı.
 from fastapi.staticfiles import StaticFiles

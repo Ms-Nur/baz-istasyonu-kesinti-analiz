@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { UYGULAMA_KISA_ADI, ILLER_ALT_BASLIK } from "./config";
+import { ILLER_ALT_BASLIK } from "./config";
+import { Kule3B, NabizLogo, useTemaCss, BASLIK_FONT, FONT } from "./tema";
+
+const GIRDI = { width: "100%", height: 48, boxSizing: "border-box", padding: "0 16px", borderRadius: 12,
+  border: "1px solid rgba(125,211,252,.3)", background: "rgba(7,13,26,.7)", color: "#E2E8F0", fontSize: 15, fontFamily: FONT };
+const ETIKET = { fontSize: 13, color: "#CBD5E1", marginBottom: 8, display: "block" };
+const ANA_DUGME = { height: 50, border: "none", borderRadius: 12, background: "#38BDF8", color: "#04121F", fontWeight: 600,
+  fontSize: 15, cursor: "pointer", boxShadow: "0 10px 30px rgba(56,189,248,.35)", fontFamily: FONT };
+const LINK = { background: "none", border: "none", color: "#7DD3FC", fontSize: 13, cursor: "pointer", fontFamily: FONT, padding: 0 };
 
 const API = "";
 
@@ -15,6 +23,7 @@ export default function Giris({ onGiris }) {
   const [unuttumMesaj, setUnuttumMesaj] = useState("");
   const [unuttumHata, setUnuttumHata] = useState("");
   const [unuttumYukleniyor, setUnuttumYukleniyor] = useState(false);
+  useTemaCss();
 
   const sifremiUnuttum = async () => {
     setUnuttumHata(""); setUnuttumMesaj("");
@@ -67,113 +76,77 @@ export default function Giris({ onGiris }) {
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#F1F5F9", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "#fff", borderRadius: 12, padding: "40px 48px", width: 380, boxShadow: "0 4px 24px rgba(0,0,0,0.08)" }}>
+    <div style={{ minHeight: "100vh", boxSizing: "border-box", background: "radial-gradient(ellipse at 30% 60%, #0F2140 0%, #070D1A 60%)",
+      color: "#E2E8F0", fontFamily: FONT, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center",
+      gap: 48, padding: "40px 32px", overflow: "hidden" }}>
 
-        {/* Logo/Başlık */}
-        <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <div style={{ background: "#185FA5", color: "#fff", borderRadius: 10, padding: "14px 20px", marginBottom: 16 }}>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{UYGULAMA_KISA_ADI}</div>
-            <div style={{ fontSize: 12, opacity: 0.85 }}>Kesinti Analiz Sistemi</div>
+      {/* Sol: dönen 3B baz istasyonu kulesi */}
+      <section style={{ flex: "1 1 460px", maxWidth: 620, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <div style={{ position: "relative", width: "100%", height: 440, display: "flex", justifyContent: "center", perspective: 1200 }}>
+          <div style={{ position: "absolute", left: "50%", top: 400, width: 500, height: 500, marginLeft: -250, marginTop: -250, borderRadius: "50%",
+            border: "1px solid rgba(56,189,248,.3)", transform: "rotateX(82deg)" }} />
+          <div style={{ position: "absolute", left: "50%", top: 400, width: 260, height: 260, marginLeft: -130, marginTop: -130, borderRadius: "50%",
+            background: "radial-gradient(circle, rgba(56,189,248,.4), rgba(56,189,248,0) 70%)", transform: "rotateX(82deg)" }} />
+          <div style={{ marginTop: 20 }}><Kule3B yukseklik={380} sure={18} /></div>
+        </div>
+        <div style={{ fontSize: 13, color: "#94A3B8", marginTop: 4 }}>{ILLER_ALT_BASLIK}</div>
+      </section>
+
+      {/* Sağ: giriş kutusu */}
+      <section style={{ flex: "0 1 420px", minWidth: 300, boxSizing: "border-box", padding: "40px 36px", borderRadius: 24,
+        background: "rgba(15,33,64,.55)", border: "1px solid rgba(125,211,252,.25)",
+        boxShadow: "0 30px 80px rgba(0,0,0,.55), 0 0 60px rgba(56,189,248,.08) inset", backdropFilter: "blur(14px)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 28 }}>
+          <NabizLogo boyut={48} />
+          <div>
+            <h1 style={{ margin: 0, fontFamily: BASLIK_FONT, fontSize: 26, letterSpacing: 3, fontWeight: 700 }}>ŞEBEKE NABZI</h1>
+            <div style={{ fontSize: 13, color: "#94A3B8" }}>Baz istasyonu kesinti analiz merkezi</div>
           </div>
-          <div style={{ fontSize: 14, color: "#64748B" }}>Devam etmek için giriş yapın</div>
         </div>
 
-        {/* Form */}
         {!unuttumEkrani ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div>
-            <div style={{ fontSize: 12, color: "#374151", marginBottom: 6, fontWeight: 500 }}>Kullanıcı Adı</div>
-            <input
-              type="text"
-              value={kullaniciAdi}
-              onChange={e => setKullaniciAdi(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && girisYap()}
-              placeholder="kullanici_adi"
-              style={{ width: "100%", padding: "10px 12px", border: "1px solid #E2E8F0",
-                borderRadius: 6, fontSize: 14, boxSizing: "border-box",
-                outline: "none" }}
-            />
+            <label htmlFor="g-kadi" style={ETIKET}>Kullanıcı adı</label>
+            <input id="g-kadi" type="text" value={kullaniciAdi} onChange={e => setKullaniciAdi(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && girisYap()} placeholder="kullanıcı adınız" style={GIRDI} />
           </div>
           <div>
-            <div style={{ fontSize: 12, color: "#374151", marginBottom: 6, fontWeight: 500 }}>Şifre</div>
-            <input
-              type="password"
-              value={sifre}
-              onChange={e => setSifre(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && girisYap()}
-              placeholder="••••••••"
-              style={{ width: "100%", padding: "10px 12px", border: "1px solid #E2E8F0",
-                borderRadius: 6, fontSize: 14, boxSizing: "border-box" }}
-            />
+            <label htmlFor="g-sifre" style={ETIKET}>Şifre</label>
+            <input id="g-sifre" type="password" value={sifre} onChange={e => setSifre(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && girisYap()} placeholder="••••••••" style={GIRDI} />
           </div>
-
-          {hata && (
-            <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px",
-              borderRadius: 6, fontSize: 13 }}>
-              ⚠️ {hata}
-            </div>
-          )}
-
-          <button onClick={girisYap} disabled={yukleniyor}
-            style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6,
-              padding: "11px", fontSize: 14, fontWeight: 600, cursor: "pointer",
-              opacity: yukleniyor ? 0.7 : 1, marginTop: 4 }}>
-            {yukleniyor ? "Giriş yapılıyor..." : "Giriş Yap"}
+          {hata && <div style={{ background: "rgba(239,68,68,.15)", border: "1px solid rgba(239,68,68,.5)", color: "#FCA5A5", padding: "8px 12px", borderRadius: 8, fontSize: 13 }}>⚠️ {hata}</div>}
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button style={LINK} onClick={() => { setUnuttumEkrani(true); setUnuttumMesaj(""); setUnuttumHata(""); }}>Şifremi unuttum</button>
+          </div>
+          <button onClick={girisYap} disabled={yukleniyor} className="sn-dugme" style={{ ...ANA_DUGME, opacity: yukleniyor ? 0.7 : 1 }}>
+            {yukleniyor ? "Giriş yapılıyor..." : "Giriş yap"}
           </button>
-
-          <div onClick={() => { setUnuttumEkrani(true); setUnuttumMesaj(""); setUnuttumHata(""); }}
-            style={{ textAlign: "center", fontSize: 12, color: "#185FA5", cursor: "pointer", textDecoration: "underline" }}>
-            Şifremi Unuttum
-          </div>
         </div>
         ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ fontSize: 13, color: "#64748B" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={{ fontSize: 13, color: "#94A3B8", lineHeight: 1.5 }}>
             Hesabınıza kayıtlı mail adresinizi girin; şifreniz sıfırlanıp kullanıcı adınız ve yeni şifreniz bu adrese gönderilecek.
           </div>
           <div>
-            <div style={{ fontSize: 12, color: "#374151", marginBottom: 6, fontWeight: 500 }}>Mail Adresi</div>
-            <input
-              type="email"
-              value={unuttumMail}
-              onChange={e => setUnuttumMail(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && sifremiUnuttum()}
-              placeholder="ornek@mail.com"
-              style={{ width: "100%", padding: "10px 12px", border: "1px solid #E2E8F0",
-                borderRadius: 6, fontSize: 14, boxSizing: "border-box" }}
-            />
+            <label htmlFor="g-mail" style={ETIKET}>Mail adresi</label>
+            <input id="g-mail" type="email" value={unuttumMail} onChange={e => setUnuttumMail(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && sifremiUnuttum()} placeholder="ornek@mail.com" style={GIRDI} />
           </div>
-
-          {unuttumHata && (
-            <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>
-              ⚠️ {unuttumHata}
-            </div>
-          )}
-          {unuttumMesaj && (
-            <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>
-              ✓ {unuttumMesaj}
-            </div>
-          )}
-
-          <button onClick={sifremiUnuttum} disabled={unuttumYukleniyor}
-            style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6,
-              padding: "11px", fontSize: 14, fontWeight: 600, cursor: "pointer",
-              opacity: unuttumYukleniyor ? 0.7 : 1, marginTop: 4 }}>
-            {unuttumYukleniyor ? "Gönderiliyor..." : "Yeni Şifre Gönder"}
+          {unuttumHata && <div style={{ background: "rgba(239,68,68,.15)", border: "1px solid rgba(239,68,68,.5)", color: "#FCA5A5", padding: "8px 12px", borderRadius: 8, fontSize: 13 }}>⚠️ {unuttumHata}</div>}
+          {unuttumMesaj && <div style={{ background: "rgba(16,185,129,.15)", border: "1px solid rgba(16,185,129,.5)", color: "#6EE7B7", padding: "8px 12px", borderRadius: 8, fontSize: 13 }}>✓ {unuttumMesaj}</div>}
+          <button onClick={sifremiUnuttum} disabled={unuttumYukleniyor} className="sn-dugme" style={{ ...ANA_DUGME, opacity: unuttumYukleniyor ? 0.7 : 1 }}>
+            {unuttumYukleniyor ? "Gönderiliyor..." : "Yeni şifre gönder"}
           </button>
-
-          <div onClick={() => setUnuttumEkrani(false)}
-            style={{ textAlign: "center", fontSize: 12, color: "#64748B", cursor: "pointer", textDecoration: "underline" }}>
-            ← Giriş ekranına dön
-          </div>
+          <button style={{ ...LINK, color: "#94A3B8" }} onClick={() => setUnuttumEkrani(false)}>← Giriş ekranına dön</button>
         </div>
         )}
 
-        <div style={{ textAlign: "center", marginTop: 20, fontSize: 12, color: "#94A3B8" }}>
-          {ILLER_ALT_BASLIK}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 26, fontSize: 12, color: "#94A3B8" }}>
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#34D399" }} />45 dk hareketsizlikte otomatik çıkış
         </div>
-      </div>
+      </section>
     </div>
   );
 }

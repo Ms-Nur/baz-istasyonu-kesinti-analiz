@@ -8,7 +8,10 @@ import AkademikAnaliz from "./AkademikAnaliz";
 import Giris from "./Giris";
 import SifreSifirla from "./SifreSifirla";
 import AdminPanel from "./AdminPanel";
-import { UYGULAMA_BASLIK, ILLER_ALT_BASLIK, BOLGE, AVB_CLUSTER_RENK } from "./config";
+import Kabuk from "./Kabuk";
+import Merkez from "./Merkez";
+import { PALET, useTemaCss } from "./tema";
+import { BOLGE, AVB_CLUSTER_RENK } from "./config";
 const API = "";
 // Frontend ve API aynı Cloud Run servisinden sunulur (ara proxy yok) -> göreli adres.
 const DIRECT_API = API;
@@ -76,7 +79,14 @@ function App() {
   const [duzenleVeri, setDuzenleVeri] = useState({});
   const [duzenleKaydediliyor, setDuzenleKaydediliyor] = useState(false);
   const duzenleFormRef = useRef(null);
-  const [aktifEkran, setAktifEkran] = useState("veri");
+  const [aktifEkran, setAktifEkran] = useState("merkez");
+  // Arayüz teması ve animasyon tercihi (yalnız görünüm; tarayıcıda saklanır)
+  const [tema, setTemaDurum] = useState(() => localStorage.getItem("tema") || "koyu");
+  const setTema = (x) => { localStorage.setItem("tema", x); setTemaDurum(x); };
+  const [animasyon, setAnimasyonDurum] = useState(() => localStorage.getItem("animasyon") !== "kapali");
+  const setAnimasyon = (x) => { localStorage.setItem("animasyon", x ? "acik" : "kapali"); setAnimasyonDurum(x); };
+  const [arananSaha, setArananSaha] = useState(null);
+  useTemaCss();
   const [sifreDegistirModal, setSifreDegistirModal] = useState(false);
   const [eskiSifre, setEskiSifre] = useState("");
   const [yeniSifre, setYeniSifre] = useState("");
@@ -565,54 +575,16 @@ function App() {
   };
 
   return (
-    <div style={{ fontFamily: "Segoe UI, sans-serif", padding: "24px" }}>
-
-      {/* Başlık */}
-      <div style={{ background: "#14213D", color: "#fff", borderRadius: "10px 10px 0 0", padding: "18px 24px", textAlign: "center" }}>
-        <div style={{ fontSize: 24, fontWeight: 700 }}>{UYGULAMA_BASLIK}</div>
-        <div style={{ fontSize: 13, opacity: 0.85, marginTop: 4 }}>{BOLGE} · {ILLER_ALT_BASLIK}</div>
-      </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
-        background: "#fff", border: "1px solid #E2E8F0", borderTop: "none", borderRadius: "0 0 10px 10px",
-        padding: "10px 24px", marginBottom: 24 }}>
-        <div style={{ fontSize: 13, color: "#374151" }}>Sistem : {kullanici.ad_soyad} ({kullanici.rol})</div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={() => { setSifreDegistirModal(true); setSifreMesaj(""); setSifreHata(""); }}
-            style={{ background: "#1D9E75", color: "#fff", border: "none", borderRadius: 4, padding: "5px 14px", fontSize: 12, cursor: "pointer" }}>
-        🔑 Şifre Değiştir
-          </button>
-          <button onClick={() => { localStorage.removeItem("token"); localStorage.removeItem("kullanici"); setKullanici(null); }}
-            style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 4, padding: "5px 14px", fontSize: 12, cursor: "pointer" }}>
-            Çıkış
-          </button>
-        </div>
-      </div>
-
-      {/* Sekme Navigasyonu */}
-      <div style={{ display: "flex", gap: 0, borderBottom: "2px solid #E2E8F0", marginBottom: 24, background: "#fff" }}>
-        {[
-          ["veri", "📤 Veri & İndirme", "goruntuleyen"],
-          ["kpi", "📶 KPI Trafik Availability", "goruntuleyen"],
-          ["istatistik", "📊 İstatistik & AVB", "goruntuleyen"],
-          ["dashboard", "🗺️ Analiz Dashboard", "goruntuleyen"],
-          ["aku", "🔋 Akü Takip", "goruntuleyen"],
-          ["sicaklik", "🌡️ Sıcaklık Takip", "goruntuleyen"],
-          ["aksiyon", "📈 Aksiyon Takip", "goruntuleyen"],
-          ["akademik", "🎓 Akademik Analiz", "goruntuleyen"],
-          ["admin", "⚙️ Admin", "admin"],
-        ].filter(([, , minRol]) => {
-          const rolSira = { goruntuleyen: 1, yetkili: 2, admin: 3 };
-          return rolSira[kullanici.rol] >= rolSira[minRol];
-
-        }).map(([id, label]) => (
-          <button key={id} onClick={() => setAktifEkran(id)}
-            style={{ padding: "12px 20px", border: "none", borderBottom: aktifEkran === id ? "2px solid #185FA5" : "2px solid transparent",
-              background: "none", cursor: "pointer", fontSize: 13, fontWeight: aktifEkran === id ? 600 : 400,
-              color: aktifEkran === id ? "#185FA5" : "#64748B", marginBottom: -2 }}>
-            {label}
-          </button>
-        ))}
-      </div>
+    <Kabuk t={PALET[tema] || PALET.koyu} tema={tema} setTema={setTema} animasyon={animasyon} setAnimasyon={setAnimasyon}
+      kullanici={kullanici} aktifEkran={aktifEkran} setAktifEkran={setAktifEkran} authFetch={authFetch}
+      arananSaha={arananSaha} setArananSaha={setArananSaha}
+      onSifre={() => { setSifreDegistirModal(true); setSifreMesaj(""); setSifreHata(""); }}
+      onCikis={() => { localStorage.removeItem("token"); localStorage.removeItem("kullanici"); setKullanici(null); }}>
+    <div style={{ fontFamily: "Segoe UI, sans-serif" }}>
+      {aktifEkran === "merkez" && (
+        <Merkez t={PALET[tema] || PALET.koyu} authFetch={authFetch} onModul={setAktifEkran}
+          onSaha={(id) => setArananSaha({ id, n: Date.now() })} />
+      )}
 
       {/* VERİ & İNDİRME */}
       {aktifEkran === "veri" && (
@@ -1490,6 +1462,7 @@ function App() {
         </div>
       )}
     </div>
+    </Kabuk>
   );
 }
 export default App;
