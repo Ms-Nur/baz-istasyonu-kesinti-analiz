@@ -105,6 +105,11 @@ def analiz(kes: pd.DataFrame, agirliklar: list | None = None, ilk_n=25) -> dict:
     top_t = set(df.nsmallest(10, 'topsis_sira')['site_id'])
     top_m = set(df.nsmallest(10, 'mevcut_sira')['site_id'])
     sirali = df.sort_values('topsis', ascending=False).head(ilk_n)
+
+    def _liste(sira_kol, diger_kol, puan_kol):
+        return [{'sira': int(r[sira_kol]), 'site_id': r['site_id'], 'diger_sira': int(r[diger_kol]),
+                 'puan': round(float(r[puan_kol]), 4), 'ortak': r['site_id'] in (top_t & top_m)}
+                for _, r in df.nsmallest(10, sira_kol).iterrows()]
     return {
         'kriterler': [{'kriter': k, 'ad': KRITER_ADI[k], 'yon': 'fayda' if YON[k] > 0 else 'maliyet',
                        'agirlik': round(float(w[i]), 4), 'ahp_agirlik': round(float(ahp['agirlik'][i]), 4)}
@@ -114,7 +119,9 @@ def analiz(kes: pd.DataFrame, agirliklar: list | None = None, ilk_n=25) -> dict:
         'agirlik_kaynagi': kaynak,
         'karsilastirma': {'spearman_rho': round(float(rho), 3) if rho == rho else None,
                           'ilk10_ortak': len(top_t & top_m), 'ortak_ilk10': sorted(top_t & top_m),
-                          'sadece_topsis_ilk10': sorted(top_t - top_m), 'sadece_mevcut_ilk10': sorted(top_m - top_t)},
+                          'sadece_topsis_ilk10': sorted(top_t - top_m), 'sadece_mevcut_ilk10': sorted(top_m - top_t),
+                          'ilk10_topsis': _liste('topsis_sira', 'mevcut_sira', 'topsis'),
+                          'ilk10_mevcut': _liste('mevcut_sira', 'topsis_sira', 'mevcut_skor')},
         'saha_sayisi': int(len(df)),
         'siralama': [{
             'site_id': r['site_id'], 'il': r['il'], 'cluster': r['cluster'],

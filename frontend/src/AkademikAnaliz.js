@@ -425,6 +425,36 @@ function Oncelik() {
             Sadece yeni yöntemin ilk 10'unda: {k.sadece_topsis_ilk10.join(", ") || "-"}<br />
             Sadece bugünkü yöntemin ilk 10'unda: {k.sadece_mevcut_ilk10.join(", ") || "-"}
           </div>
+          {k.ilk10_topsis && k.ilk10_mevcut && (
+            <>
+              <div style={{ ...ACIKLAMA, marginTop: 10 }}>
+                <b>Ortak saha nasıl bulunuyor?</b> Her iki yöntem tüm sahaları kendi kuralına göre sıralar ve en acil 10 sahayı seçer.
+                İki listede de geçen sahalar <span style={{ background: "#DCFCE7", padding: "0 4px", borderRadius: 4 }}>yeşil</span> ile işaretlidir (ortak saha).
+                Parantez içindeki sayı, sahanın diğer yöntemdeki sırasıdır.
+              </div>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                {[["Bugünkü yöntem", "Σ ağırlık = kesinti saati × gelir", k.ilk10_mevcut, "Yeni yöntemde"],
+                  ["Yeni yöntem (AHP + TOPSIS)", "6 kriter birlikte", k.ilk10_topsis, "Bugünkü yöntemde"]].map(([ad, alt, liste, diger]) => (
+                  <div key={ad} style={{ flex: "1 1 200px" }}>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{ad}</div>
+                    <div style={{ fontSize: 11, color: "#64748B", marginBottom: 4 }}>{alt}</div>
+                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                      <thead><tr>{["Sıra", "Saha", diger].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+                      <tbody>
+                        {liste.map((r) => (
+                          <tr key={r.site_id} style={{ background: r.ortak ? "#DCFCE7" : "transparent" }}>
+                            <td style={TD}>{r.sira}</td>
+                            <td style={{ ...TD, fontWeight: r.ortak ? 700 : 400 }}>{r.site_id}{r.ortak ? " ✓" : ""}</td>
+                            <td style={{ ...TD, color: "#64748B" }}>({r.diger_sira}.)</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </div>
       <div style={KUTU}>
