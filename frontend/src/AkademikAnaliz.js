@@ -421,7 +421,7 @@ function Oncelik() {
           <div style={BASLIK}>Bugünkü yöntemle karşılaştırma ({veri.yil})</div>
           <div style={{ fontSize: 13, lineHeight: 2 }}>
             Sıralama benzerliği: <Rozet seviye="bilgi" metin={f2(rho)} /> {rho >= 0.8 ? "büyük ölçüde aynı" : rho >= 0.6 ? "benzer, belirgin farklarla" : "farklı"}<br />
-            İlk 10'da ortak saha: <b>{k.ilk10_ortak} / 10</b><br />
+            İlk 10'da ortak saha: <b>{k.ilk10_ortak} / 10</b>{k.ortak_ilk10?.length ? <> ({k.ortak_ilk10.join(", ")})</> : null}<br />
             Sadece yeni yöntemin ilk 10'unda: {k.sadece_topsis_ilk10.join(", ") || "-"}<br />
             Sadece bugünkü yöntemin ilk 10'unda: {k.sadece_mevcut_ilk10.join(", ") || "-"}
           </div>

@@ -113,7 +113,7 @@ def analiz(kes: pd.DataFrame, agirliklar: list | None = None, ilk_n=25) -> dict:
         'ahp_matris': AHP_MATRIS.round(3).tolist(),
         'agirlik_kaynagi': kaynak,
         'karsilastirma': {'spearman_rho': round(float(rho), 3) if rho == rho else None,
-                          'ilk10_ortak': len(top_t & top_m),
+                          'ilk10_ortak': len(top_t & top_m), 'ortak_ilk10': sorted(top_t & top_m),
                           'sadece_topsis_ilk10': sorted(top_t - top_m), 'sadece_mevcut_ilk10': sorted(top_m - top_t)},
         'saha_sayisi': int(len(df)),
         'siralama': [{
