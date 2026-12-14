@@ -138,8 +138,8 @@ function Lejant({ ogeler }) {
     <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 11, color: "#475569", marginBottom: 6 }}>
       {ogeler.map(([ad, renk, daire]) => (
         <span key={ad} style={{ display: "flex", alignItems: "center", gap: 5 }}>
-          <span style={{ width: daire ? 9 : 14, height: daire ? 9 : 3, borderRadius: daire ? 99 : 2,
-            background: daire ? "transparent" : renk, border: daire ? `2px solid ${renk}` : "none" }} />{ad}
+          <span style={{ width: daire ? 9 : 14, height: daire ? 9 : 3, borderRadius: daire ? 99 : 2, boxSizing: "border-box",
+            background: daire === "dolu" || !daire ? renk : "transparent", border: daire === true ? `2px solid ${renk}` : "none" }} />{ad}
         </span>
       ))}
     </div>
@@ -315,8 +315,8 @@ function KpiAnomali() {
       ]} />
       <div style={KUTU}>
         <div style={BASLIK}>{veri.metrik_adi} – {yil} günlük değerler</div>
-        <div style={ACIKLAMA}>Çizgi günlük KPI değeri. 🔴 halka = sistemin bulduğu anomali günü, ⚫ nokta = gerçek büyük kayıp günü (doğrulama için). İkisi üst üste ise doğru tespit.</div>
-        <Lejant ogeler={[[veri.metrik_adi, RENK.stl], ["Anomali günü (sistemin bulduğu)", RENK.kirmizi, true], ["Büyük kayıp günü (gerçek)", "#64748B", true]]} />
+        <div style={ACIKLAMA}>Çizgi günlük KPI değeri. kırmızı halka = sistemin bulduğu anomali günü, gri dolu nokta = gerçek büyük kayıp günü (doğrulama için). Gri noktanın etrafında kırmızı halka varsa doğru tespit; halkasız gri nokta kaçırılan gün; içi boş kırmızı halka yanlış alarm.</div>
+        <Lejant ogeler={[[veri.metrik_adi, RENK.stl], ["Anomali günü (sistemin bulduğu)", RENK.kirmizi, true], ["Büyük kayıp günü (gerçek)", "#64748B", "dolu"]]} />
         <CizgiGrafik
           seriler={[{ ad: "seri", renk: RENK.stl, kalin: 1.2, noktalar: seri.map((s) => ({ x: gunNo(s.tarih), y: s.deger })) },
             { ad: "olay", renk: "#64748B", cizgisiz: true, nokta: true, noktalar: seri.filter((s) => s.olay_gunu).map((s) => ({ x: gunNo(s.tarih), y: s.deger })) }]}
