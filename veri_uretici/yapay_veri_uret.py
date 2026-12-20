@@ -1057,3 +1057,28 @@ if __name__ == '__main__':
     kpi_yaz(f'{OUT}/kpi_bolge_BOLGE-1.xlsx', D(2026, 12, 11), rnd)
     referans_yaz(f'{OUT}/referans.xlsx')
     print('zayıf akü:', [s['sid'] for s in ZAYIF_AKU], '| sıcaklık:', [s['sid'] for s in SICAK])
+
+    # Ek günlük örnekler (ör. EK_GUNLER=2026-12-12,2026-12-13). Yukarıdaki tüm dosyalar
+    # yazıldıktan SONRA üretilir; böylece mevcut dosyaların rastgele dizisi değişmez.
+    ek = [D.fromisoformat(x.strip()) for x in os.environ.get('EK_GUNLER', '').split(',') if x.strip()]
+    if ek:
+        rnd_ek = random.Random(3000 + len(ek))
+        ek_olay = {g: [olay_uret(s, g) for s in random.sample(SAHALAR, random.randint(25, 35))] for g in ek}
+        eski_anahtar = set(KAYIP)
+        kayip_hesapla([e for v in ek_olay.values() for e in v], ek, rnd_ek)
+        # kayip_hesapla CL_TOPLAM'ı tüm anahtarlar için toplar; ek günler dışındaki tekrar toplamalar
+        # önceki günlere aittir ve o dosyalar zaten yazıldı. Ek günlerin cluster toplamı / etki % yeniden:
+        for k in [k for k in CL_TOPLAM if k[0] in ek]:
+            CL_TOPLAM[k] = 0.0
+        for (g, sid, nt), v in KAYIP.items():
+            if g in ek:
+                CL_TOPLAM[(g, SID[sid]['avb'], nt)] += v
+        for (g, sid, nt), v in KAYIP.items():
+            if g in ek:
+                t = CL_TOPLAM[(g, SID[sid]['avb'], nt)]
+                ETKI_YUZDE[(g, sid, nt)] = round(v / t * 100, 1) if t else 0.0
+        for g, ol in ek_olay.items():
+            me = mains_ek_uret(ol, 0.5)
+            n_s, n_d = gunluk_yaz(f'{OUT}/data_{g.isoformat()}.xlsx', ol, me, g, random.randint(10, 18))
+            cluster_kayip_yaz(f'{OUT}/cluster_kayip_{g.isoformat()}.xlsx', [g], rnd_ek)
+            print(f'EK data_{g}: Sayfa1={n_s} Data={n_d}')
