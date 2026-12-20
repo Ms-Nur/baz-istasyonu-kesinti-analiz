@@ -28,6 +28,31 @@ const ROL_RENK = {
   admin: { bg: "#FCEBEB", text: "#9B1C1C" },
 };
 
+// Tarih / tarih aralığı seçimi: Başlangıç + (isteğe bağlı) Bitiş. Bitiş boşsa tek gün.
+const _trTarih = (t) => (t ? t.split("-").reverse().join(".") : "");
+function aralikMetni(bas, bit) {
+  if (!bit || bit === bas) return _trTarih(bas);
+  const [a, b] = bit < bas ? [bit, bas] : [bas, bit];
+  const gun = Math.round((new Date(b) - new Date(a)) / 86400000) + 1;
+  return `${_trTarih(a)} – ${_trTarih(b)} (${gun} gün)`;
+}
+function TarihAraligi({ bas, bit, setBas, setBit }) {
+  const st = { padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, boxSizing: "border-box", width: "100%" };
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+        <label style={{ flex: 1, fontSize: 11, color: "#64748B" }}>Başlangıç
+          <input type="date" value={bas} onChange={e => { setBas(e.target.value); if (bit && e.target.value > bit) setBit(""); }} style={st} />
+        </label>
+        <label style={{ flex: 1, fontSize: 11, color: "#64748B" }}>Bitiş (isteğe bağlı)
+          <input type="date" value={bit} min={bas || undefined} onChange={e => setBit(e.target.value)} style={st} />
+        </label>
+      </div>
+      {bas && <div style={{ fontSize: 12, color: "#185FA5", marginTop: 6 }}>Seçilen: {aralikMetni(bas, bit)}</div>}
+    </div>
+  );
+}
+
 export default function AdminPanel({ onVeriDegisti } = {}) {
   const [kullanicilar, setKullanicilar] = useState([]);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -85,11 +110,13 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
   // Tarihe göre kesinti sil (hatalı/eksik yüklenen bir günü düzeltilmiş dosyayla
   // tekrar yüklemeden önce o tarihe ait eski kayıtları temizlemek için)
   const [silTarih, setSilTarih] = useState("");
+  const [silBitis, setSilBitis] = useState("");
   const [silYukleniyor, setSilYukleniyor] = useState(false);
   const [silMesaj, setSilMesaj] = useState("");
   const [silHata, setSilHata] = useState("");
 
   const [ckSilTarih, setCkSilTarih] = useState("");
+  const [ckSilBitis, setCkSilBitis] = useState("");
   const [ckSilYukleniyor, setCkSilYukleniyor] = useState(false);
   const [ckSilMesaj, setCkSilMesaj] = useState("");
   const [ckSilHata, setCkSilHata] = useState("");
@@ -343,16 +370,17 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
       setSilHata("Tarih seçin");
       return;
     }
-    if (!window.confirm(`${silTarih} tarihine ait TÜM kesinti kayıtları silinecek. Onaylıyor musunuz?`)) {
+    const silAralik = aralikMetni(silTarih, silBitis);
+    if (!window.confirm(`${silAralik} tarihine ait TÜM kesinti kayıtları silinecek. Onaylıyor musunuz?`)) {
       return;
     }
     setSilYukleniyor(true);
     try {
-      const res = await authFetch(`${API}/admin/tarih-sil?tarih=${silTarih}`, { method: "DELETE" });
+      const res = await authFetch(`${API}/admin/tarih-sil?tarih=${silTarih}${silBitis ? `&bitis=${silBitis}` : ""}`, { method: "DELETE" });
       const data = await res.json();
       if (data.basarili) {
-        setSilMesaj(`${data.silinen} kayıt silindi. Şimdi düzeltilmiş data.xlsx'i tekrar yükleyebilirsiniz.`);
-        setSilTarih("");
+        setSilMesaj(`${silAralik}: ${data.silinen} kayıt silindi. Şimdi düzeltilmiş data.xlsx'i tekrar yükleyebilirsiniz.`);
+        setSilTarih(""); setSilBitis("");
         // Veri & İndirme / İstatistik sayfaları ilk açılışta tek seferlik veri çekiyor;
         // silme burada yapıldığı için o sayfalar kendiliğinden yenilenmiyor (sayfa
         // yenilemeden eski sayılar görünmeye devam ediyordu) - App'e haber verilir.
@@ -372,16 +400,17 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
       setCkSilHata("Tarih seçin");
       return;
     }
-    if (!window.confirm(`${ckSilTarih} tarihine ait Cluster Kayıp Analizi (3G/4G) satırları silinecek. Onaylıyor musunuz?`)) {
+    const ckAralik = aralikMetni(ckSilTarih, ckSilBitis);
+    if (!window.confirm(`${ckAralik} tarihine ait Cluster Kayıp Analizi (3G/4G) satırları silinecek. Onaylıyor musunuz?`)) {
       return;
     }
     setCkSilYukleniyor(true);
     try {
-      const res = await authFetch(`${API}/admin/cluster-kayip-tarih-sil?tarih=${ckSilTarih}`, { method: "DELETE" });
+      const res = await authFetch(`${API}/admin/cluster-kayip-tarih-sil?tarih=${ckSilTarih}${ckSilBitis ? `&bitis=${ckSilBitis}` : ""}`, { method: "DELETE" });
       const data = await res.json();
       if (data.basarili) {
-        setCkSilMesaj(`${data.silinen} satır silindi. Şimdi düzeltilmiş Cluster Kayıp Analizi dosyasını tekrar yükleyebilirsiniz.`);
-        setCkSilTarih("");
+        setCkSilMesaj(`${ckAralik}: ${data.silinen} satır silindi. Şimdi düzeltilmiş Cluster Kayıp Analizi dosyasını tekrar yükleyebilirsiniz.`);
+        setCkSilTarih(""); setCkSilBitis("");
       } else {
         setCkSilHata(data.hata || "Hata oluştu");
       }
@@ -754,13 +783,12 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {silHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {silHata}</div>}
               {silMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {silMesaj}</div>}
-              <input type="date" value={silTarih} onChange={e => setSilTarih(e.target.value)}
-                style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, boxSizing: "border-box" }} />
+              <TarihAraligi bas={silTarih} bit={silBitis} setBas={setSilTarih} setBit={setSilBitis} />
               <button onClick={tarihSil} disabled={silYukleniyor}
                 style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
                   padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
                   opacity: silYukleniyor ? 0.6 : 1 }}>
-                {silYukleniyor ? "Siliniyor..." : "Bu Tarihe Ait Kayıtları Sil"}
+                {silYukleniyor ? "Siliniyor..." : (silBitis && silBitis !== silTarih ? "Bu Tarih Aralığındaki Kayıtları Sil" : "Bu Tarihe Ait Kayıtları Sil")}
               </button>
             </div>
           </div>
@@ -777,13 +805,12 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {ckSilHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {ckSilHata}</div>}
               {ckSilMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {ckSilMesaj}</div>}
-              <input type="date" value={ckSilTarih} onChange={e => setCkSilTarih(e.target.value)}
-                style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, boxSizing: "border-box" }} />
+              <TarihAraligi bas={ckSilTarih} bit={ckSilBitis} setBas={setCkSilTarih} setBit={setCkSilBitis} />
               <button onClick={clusterKayipTarihSil} disabled={ckSilYukleniyor}
                 style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
                   padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
                   opacity: ckSilYukleniyor ? 0.6 : 1 }}>
-                {ckSilYukleniyor ? "Siliniyor..." : "Bu Tarihin Cluster Kayıp Verisini Sil"}
+                {ckSilYukleniyor ? "Siliniyor..." : (ckSilBitis && ckSilBitis !== ckSilTarih ? "Bu Tarih Aralığının Cluster Kayıp Verisini Sil" : "Bu Tarihin Cluster Kayıp Verisini Sil")}
               </button>
             </div>
           </div>

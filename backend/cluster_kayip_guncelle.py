@@ -167,11 +167,12 @@ def cluster_kayip_guncelle(yeni_dosya_yolu: str, hedef_dosya_yolu: str = CLUSTER
     return sonuc
 
 
-def cluster_kayip_tarih_sil(tarih, hedef_dosya_yolu: str = CLUSTER_KAYIP_DOSYA) -> dict:
+def cluster_kayip_tarih_sil(tarih, hedef_dosya_yolu: str = CLUSTER_KAYIP_DOSYA, bitis=None) -> dict:
     """Birikmiş dosyadan (3G/4G) sadece verilen TARIH'e ait satırları siler. Aynı günü
     düzeltilmiş haliyle tekrar yüklemek için önce bu çağrılmalı (zorla=False artık aynı
     tarihi reddediyor)."""
     tarih_date = pd.to_datetime(tarih).date()
+    bitis_date = pd.to_datetime(bitis).date() if bitis else tarih_date  # aralık silme (dahil)
     if not os.path.exists(hedef_dosya_yolu):
         return {'basarili': True, 'silinen': 0, 'not': 'Hedef dosya yok, silinecek bir şey yok'}
     sheetler = pd.read_excel(hedef_dosya_yolu, sheet_name=None)
@@ -182,13 +183,13 @@ def cluster_kayip_tarih_sil(tarih, hedef_dosya_yolu: str = CLUSTER_KAYIP_DOSYA) 
         df = df.copy()
         df.columns = [str(c).strip() for c in df.columns]
         tarih_s = pd.to_datetime(df['TARIH'], errors='coerce').dt.date
-        maske = tarih_s == tarih_date
+        maske = (tarih_s >= tarih_date) & (tarih_s <= bitis_date)
         silinen_toplam += int(maske.sum())
         sheetler[sheet] = df[~maske]
     with pd.ExcelWriter(hedef_dosya_yolu, engine='openpyxl') as writer:
         for sheet_adi, df in sheetler.items():
             df.to_excel(writer, sheet_name=sheet_adi, index=False)
-    return {'basarili': True, 'silinen': silinen_toplam, 'tarih': str(tarih_date)}
+    return {'basarili': True, 'silinen': silinen_toplam, 'tarih': str(tarih_date), 'bitis': str(bitis_date)}
 
 
 def cluster_kayip_komple_temizle(hedef_dosya_yolu: str = CLUSTER_KAYIP_DOSYA) -> dict:

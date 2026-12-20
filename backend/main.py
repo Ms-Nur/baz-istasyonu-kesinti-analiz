@@ -3096,10 +3096,13 @@ async def admin_avb_sablon_ileri_al(
         return {"basarili": False, "hata": str(e), "detay": traceback.format_exc()}
 
 @app.delete("/admin/cluster-kayip-tarih-sil", dependencies=[Depends(rol_kontrol("admin"))])
-async def admin_cluster_kayip_tarih_sil(tarih: str = Query(..., description="YYYY-MM-DD")):
-    """Birikmiş Cluster Kayıp Analizi dosyasından (3G/4G) sadece bu tarihi siler."""
+async def admin_cluster_kayip_tarih_sil(tarih: str = Query(..., description="YYYY-MM-DD"),
+                                        bitis: str = Query(None, description="YYYY-MM-DD (aralık sonu, dahil)")):
+    """Birikmiş Cluster Kayıp Analizi dosyasından (3G/4G) bu tarihi ya da tarih aralığını siler."""
     try:
-        sonuc = cluster_kayip_tarih_sil(tarih, CLUSTER_KAYIP)
+        if bitis and bitis < tarih:
+            tarih, bitis = bitis, tarih
+        sonuc = cluster_kayip_tarih_sil(tarih, CLUSTER_KAYIP, bitis=bitis)
         cluster_kayip_kaydet_db(CLUSTER_KAYIP)
         return sonuc
     except Exception as e:
@@ -3118,31 +3121,36 @@ async def admin_cluster_kayip_komple_temizle():
         return {"basarili": False, "hata": str(e), "detay": traceback.format_exc()}
 
 @app.delete("/admin/tarih-sil", dependencies=[Depends(rol_kontrol("admin"))])
-async def admin_tarih_sil(tarih: str = Query(..., description="YYYY-MM-DD")):
+async def admin_tarih_sil(tarih: str = Query(..., description="YYYY-MM-DD"),
+                         bitis: str = Query(None, description="YYYY-MM-DD (aralık sonu, dahil)")):
     """
-    Belirtilen tarihe ait TÜM kesinti kayıtlarını siler. Düzeltilmiş bir data.xlsx
-    /veri-yukle ile tekrar yüklenmeden önce kullanılır.
+    Belirtilen tarihe (ya da tarih..bitis aralığına, iki uç dahil) ait TÜM kesinti
+    kayıtlarını siler. Düzeltilmiş data.xlsx tekrar yüklenmeden önce kullanılır.
     """
     try:
+        bitis = bitis or tarih
+        if bitis < tarih:
+            tarih, bitis = bitis, tarih
         conn = baglanti_olustur()
         cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) AS adet FROM kesintiler WHERE tarih = ?", (tarih,))
+        cur.execute("SELECT COUNT(*) AS adet FROM kesintiler WHERE tarih BETWEEN ? AND ?", (tarih, bitis))
         silinecek = cur.fetchone()['adet']
-        cur.execute("DELETE FROM kesintiler WHERE tarih = ?", (tarih,))
+        cur.execute("DELETE FROM kesintiler WHERE tarih BETWEEN ? AND ?", (tarih, bitis))
         conn.commit()
         conn.close()
         yillik_hesaplamalari_guncelle()
         agirlik_2w_yuzde_guncelle()
         try:
-            yil = int(tarih[:4])
+            yillar = range(int(tarih[:4]), int(bitis[:4]) + 1)
         except (ValueError, TypeError):
-            yil = _guncel_yil()
-        sablon = _revize_sablon_bul(yil)
-        hazir = _revize_hazir_yolu(yil)
-        tum_kesintiler_export_et(sablon, hazir, yil=yil)
-        ozet_format_export_et(hazir, yil=yil)
-        if yil >= AVB_CANLI_YIL:
-            avb_export_et(hazir)
+            yillar = [_guncel_yil()]
+        for yil in yillar:
+            sablon = _revize_sablon_bul(yil)
+            hazir = _revize_hazir_yolu(yil)
+            tum_kesintiler_export_et(sablon, hazir, yil=yil)
+            ozet_format_export_et(hazir, yil=yil)
+            if yil >= AVB_CANLI_YIL:
+                avb_export_et(hazir)
         return {"basarili": True, "silinen": silinecek}
     except Exception as e:
         import traceback
