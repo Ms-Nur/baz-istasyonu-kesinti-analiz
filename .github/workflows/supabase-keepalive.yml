@@ -1,0 +1,23 @@
+# Supabase ücretsiz projesi 7 gün hareketsiz kalırsa duraklatılır.
+# Bu görev haftada 2 kez veritabanına basit bir sorgu atarak projeyi aktif tutar.
+# Gerekli secret: Settings > Secrets and variables > Actions > New repository secret
+#   Ad: DATABASE_URL   Değer: Supabase > Connect > Session pooler bağlantı adresi
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    - cron: "0 6 * * 1,4"   # Pazartesi ve Perşembe 06:00 UTC (09:00 TR)
+  workflow_dispatch:         # Actions sekmesinden elle çalıştırma
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Veritabanına sorgu at
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret tanımlı değil"; exit 1; fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT now() AS ping, COUNT(*) AS kesinti FROM kesintiler;" \
+            || psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT now() AS ping;"
