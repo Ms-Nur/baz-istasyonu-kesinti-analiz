@@ -228,6 +228,42 @@ def not_sec(prob):
 
 
 # ------------------------------------------------------------------ olay üretimi
+# Problem türü -> arızalı ekipman (açıklama ve ekipman kolonu problem türüyle uyumlu olmalı)
+PROB_EKIP = {'HW RRU': 'RRU', 'HW BASEBAND': 'BASEBAND', 'HW DUG': 'DUG'}
+
+
+def tutarli_yap(e):
+    """Kök sebep / ekipman / açıklama tutarlılığı (rastgele çekiliş YAPMAZ, diğer veriler değişmez).
+    Kural: değişim varsa HW (RN, TN ya da enerji) kök sebebi; restart varsa SW; ekipman = problem türündeki ekipman."""
+    prob, kok = e['prob'], e['kok']
+    if prob in PROB_EKIP:
+        e['ekip'] = PROB_EKIP[prob]
+    ek = e['ekip']
+    sec = int(e['tek'][0]['kno']) % 2          # deterministik çeşitlilik
+    if prob.startswith('HW') and prob != 'HW ENERJİ':
+        if kok in ('HW', 'GİRİŞ SORUNU-HW'):
+            e['notu'] = 'SFP DEĞİŞİMİ YAPILMIŞTIR.' if 'SFP' in ek else f'ARIZALI {ek} DEĞİŞTİRİLMİŞTİR.'
+            if kok == 'GİRİŞ SORUNU-HW':
+                e['notu'] = 'SAHA GİRİŞİ GECİKMİŞTİR, ' + e['notu']
+        elif kok == 'SW':
+            e['notu'] = f'{ek} RESTART EDİLMİŞTİR.'
+        elif kok == 'OPERASYONEL HATA':
+            e['notu'] = 'SAHA ÇALIŞMASI SIRASINDA HATALI MÜDAHALE, DÜZELTİLMİŞTİR.'
+    elif prob == 'SW Error':
+        e['notu'] = {'SW': f'{ek} RESTART EDİLMİŞTİR.' if sec else 'YAZILIM HATASI, SOFT RESET ATILDI.',
+                     'LİSANS ARIZA': 'LİSANS ARIZASI GİDERİLMİŞTİR.',
+                     'BİLİNMİYOR': 'KISA SÜRELİ KESİNTİ YAŞANMIŞTIR.'}.get(kok, e['notu'])
+    elif prob == 'HW ENERJİ':
+        e['notu'] = f'ARIZALI {ek} DEĞİŞTİRİLMİŞTİR.'
+    elif prob == 'TRANSMİSYON':
+        e['notu'] = {'HW-TN': f'ARIZALI {ek if ek != "-" else "TN"} EKİPMANI DEĞİŞTİRİLMİŞTİR.',
+                     'GÖRÜŞ KAYBI': 'LİNK HİZALAMASI YAPILDI.' if sec else 'GÖRÜŞ KAYBI GİDERİLDİ.',
+                     'TR': 'TRANSMİSYON YÖNLENDİRMESİ DÜZELTİLDİ.',
+                     'TR GEÇİŞ': 'GEÇİŞ NOKTASI SAHADA ENERJİ KESİNTİSİ, ENERJİ GELİNCE DÜZELDİ.'}.get(kok, e['notu'])
+        if kok != 'HW-TN':
+            e['ekip'] = '-'
+
+
 def olay_uret(saha, gun, prob=None, backup_dk=None, sure_dk=None, bas_saat=None):
     if prob is None:
         w = [t[3] * (2 if t[0] == 'SICAKLIK' and gun.month in (6, 7, 8) else 1)
@@ -261,6 +297,7 @@ def olay_uret(saha, gun, prob=None, backup_dk=None, sure_dk=None, bas_saat=None)
              bas=bas, bit=bit, tek=tek_kayit, notu=not_sec(prob), mains=None)
     if 'JENERATÖR' in e['notu'] and kok in ('ENERJİ', 'GİRİŞ SORUNU-ENERJİ', 'SHARING-ENERJİ', 'TEPKİLİ'):
         e['ekip'] = 'JENERATÖR'  # mobil jeneratör bağlandı -> ekipman jeneratör, kırılım ENERJİ
+    tutarli_yap(e)
     if prob.endswith('ELEKTRIK KESINTISI.') or prob.startswith('GEÇİŞ'):
         if backup_dk is None:
             backup_dk = random.choice([random.randint(0, 55), random.randint(60, 120), random.randint(120, 300)])
@@ -1098,7 +1135,10 @@ if __name__ == '__main__':
         # Günlük AVB raporu: ay başından o güne kadar (gerçek işleyişteki gibi ay içi kümülatif)
         avb_seri_hesapla(ek, rnd_ek)
         yil_gunleri = [D(2026, 1, 1) + TD(days=i) for i in range((D(2026, 12, 8) - D(2026, 1, 1)).days + 1)] + GUNLUK
-        onceki = pd.read_excel(f'{OUT}/AVB_RAPORU_2026.xlsx', sheet_name='Ham_Data')
+        # Sisteme yüklenmiş yıllık AVB (repodaki ornek_veri/avb) esas alınır; diğer bölge satırları
+        # hash tabanlı üretildiği için her çalıştırmada farklı çıkabilir, birebir aynı kalsın diye.
+        _repo_avb = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ornek_veri', 'avb', 'AVB_RAPORU_2026.xlsx')
+        onceki = pd.read_excel(_repo_avb if os.path.exists(_repo_avb) else f'{OUT}/AVB_RAPORU_2026.xlsx', sheet_name='Ham_Data')
         for g in sorted(ek):
             ay = onceki[(onceki['TARİH'].dt.year == g.year) & (onceki['TARİH'].dt.month == g.month) & (onceki['TARİH'].dt.date < g)]
             avb_raporu_yaz(f'{OUT}/AVB_RAPORU_{g.isoformat()}.xlsx', [g], rnd_ek, hedef_gunler=yil_gunleri, onceki_ham=ay)
