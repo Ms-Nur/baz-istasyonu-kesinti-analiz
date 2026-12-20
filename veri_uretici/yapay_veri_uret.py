@@ -857,9 +857,11 @@ DIGER_BOLGELER = {f'BOLGE-{i}': [f'B{i}_{k}' for k in range(1, n + 1)] for i, n 
 KATSAYI = {'A_1': 4, 'A_2': 3, 'İL-B': 3, 'İL-C': 2, 'İL-D': 2}  # yapay cluster katsayıları
 
 
-def avb_raporu_yaz(yol, gunler, rnd, rapor_son=None):
+def avb_raporu_yaz(yol, gunler, rnd, rapor_son=None, hedef_gunler=None, onceki_ham=None):
+    """onceki_ham: ay başından beri olan Ham_Data (günlük rapor için); hedef_gunler: hedeflerin
+    (P25/P50) hesaplandığı yıl günleri. İkisi de verilmezse eski davranış aynen korunur."""
     ham = []
-    hedef = hedefler(gunler)
+    hedef = hedefler(hedef_gunler or gunler)
     for g in gunler:
         for c in AVB_CLUSTERLAR:
             for net, v, h1, h2, nt in (('2G-3G', AVBSERI[(g, c)][0], hedef[c][0], hedef[c][1], '3G'),
@@ -885,6 +887,17 @@ def avb_raporu_yaz(yol, gunler, rnd, rapor_son=None):
                      'HEDEF_2_CARPAN': CARPAN_H2, 'Hedef_1 Gerçekleşme': int(r['v'] >= r['h1']),
                      'Hedef_2 Gerçekleşme': int(r['v'] >= r['h2']), 'GUNLUK_KAZANILAN_PUAN': puan(r['v'], r['h1'], r['h2'])})
     ham_df = pd.DataFrame(rows)
+    if onceki_ham is not None:
+        # Diğer bölgelerin hedef/katsayısı önceki günlerle aynı kalsın
+        ref = onceki_ham.drop_duplicates(['Cluster', 'NETWORK']).set_index(['Cluster', 'NETWORK'])
+        for i, r in ham_df.iterrows():
+            k = (r['Cluster'], r['NETWORK'])
+            if k in ref.index and r['BOLGE'] != BOLGE:
+                h1, h2 = ref.at[k, 'HEDEF_1'], ref.at[k, 'HEDEF_2']
+                ham_df.loc[i, ['HEDEF_1', 'HEDEF_2', 'Cluster Katsayısı']] = [h1, h2, ref.at[k, 'Cluster Katsayısı']]
+                ham_df.loc[i, ['Hedef_1 Gerçekleşme', 'Hedef_2 Gerçekleşme', 'GUNLUK_KAZANILAN_PUAN']] = [
+                    int(r['TRAFFIC_AVB'] >= h1), int(r['TRAFFIC_AVB'] >= h2), puan(r['TRAFFIC_AVB'], h1, h2)]
+        ham_df = pd.concat([onceki_ham, ham_df], ignore_index=True)
     cl_rows, bo_rows = [], []
     for (yy, ay), aydf in ham_df.groupby([ham_df['TARİH'].dt.year, ham_df['TARİH'].dt.month]):
         son = aydf['TARİH'].max().date()
@@ -1082,3 +1095,13 @@ if __name__ == '__main__':
             n_s, n_d = gunluk_yaz(f'{OUT}/data_{g.isoformat()}.xlsx', ol, me, g, random.randint(10, 18))
             cluster_kayip_yaz(f'{OUT}/cluster_kayip_{g.isoformat()}.xlsx', [g], rnd_ek)
             print(f'EK data_{g}: Sayfa1={n_s} Data={n_d}')
+        # Günlük AVB raporu: ay başından o güne kadar (gerçek işleyişteki gibi ay içi kümülatif)
+        avb_seri_hesapla(ek, rnd_ek)
+        yil_gunleri = [D(2026, 1, 1) + TD(days=i) for i in range((D(2026, 12, 8) - D(2026, 1, 1)).days + 1)] + GUNLUK
+        onceki = pd.read_excel(f'{OUT}/AVB_RAPORU_2026.xlsx', sheet_name='Ham_Data')
+        for g in sorted(ek):
+            ay = onceki[(onceki['TARİH'].dt.year == g.year) & (onceki['TARİH'].dt.month == g.month) & (onceki['TARİH'].dt.date < g)]
+            avb_raporu_yaz(f'{OUT}/AVB_RAPORU_{g.isoformat()}.xlsx', [g], rnd_ek, hedef_gunler=yil_gunleri, onceki_ham=ay)
+            onceki = pd.concat([onceki, pd.read_excel(f'{OUT}/AVB_RAPORU_{g.isoformat()}.xlsx', sheet_name='Ham_Data')
+                                .loc[lambda x: x['TARİH'].dt.date == g]], ignore_index=True)
+            print(f'EK AVB_RAPORU_{g}')
