@@ -607,26 +607,26 @@ function App() {
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: "flex", gap: 16, marginBottom: 12 }}>
                 <div onClick={() => setKesintiDetayAcik(!kesintiDetayAcik)}
-                  style={{ flex: 1, background: "#185FA5", color: "#fff", borderRadius: 40, padding: "20px",
-                    textAlign: "center", cursor: "pointer" }}>
-                  <div style={{ fontSize: 16, letterSpacing: "0.05em" }}>TOPLAM KESİNTİ</div>
-                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>
+                  style={{ flex: 1, background: "#fff", color: "#0F172A", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 18px",
+                    textAlign: "left", cursor: "pointer" }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.05em", color: "#556070" }}>TOPLAM KESİNTİ <span style={{ color: "#0369A1" }}>▾</span></div>
+                  <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, marginTop: 4 }}>
                     {kartYillari.reduce((t, y) => t + (karsilastirmaTum?.[y]?.toplam_kesinti || 0), 0).toLocaleString("tr-TR")}
                   </div>
                 </div>
                 <div onClick={() => setSahaDetayAcik(!sahaDetayAcik)}
-                  style={{ flex: 1, background: "#185FA5", color: "#fff", borderRadius: 40, padding: "20px",
-                    textAlign: "center", cursor: "pointer" }}>
-                  <div style={{ fontSize: 16, letterSpacing: "0.05em" }}>TEKİL SAHA</div>
-                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{istatistik.tekil_saha?.toLocaleString("tr-TR")}</div>
+                  style={{ flex: 1, background: "#fff", color: "#0F172A", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 18px",
+                    textAlign: "left", cursor: "pointer" }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.05em", color: "#556070" }}>TEKİL SAHA <span style={{ color: "#0369A1" }}>▾</span></div>
+                  <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, marginTop: 4 }}>{istatistik.tekil_saha?.toLocaleString("tr-TR")}</div>
                 </div>
-                <div style={{ flex: 1, background: "#185FA5", color: "#fff", borderRadius: 40, padding: "20px", textAlign: "center" }}>
-                  <div style={{ fontSize: 16, letterSpacing: "0.05em" }}>BAŞLANGIÇ</div>
-                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{istatistik.tarih_aralik?.baslangic?.substring(0,10)}</div>
+                <div style={{ flex: 1, background: "#fff", color: "#0F172A", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 18px", textAlign: "left" }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.05em", color: "#556070" }}>BAŞLANGIÇ</div>
+                  <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, marginTop: 4 }}>{istatistik.tarih_aralik?.baslangic?.substring(0,10)}</div>
                 </div>
-                <div style={{ flex: 1, background: "#185FA5", color: "#fff", borderRadius: 40, padding: "20px", textAlign: "center" }}>
-                  <div style={{ fontSize: 16, letterSpacing: "0.05em" }}>BİTİŞ</div>
-                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{istatistik.tarih_aralik?.bitis?.substring(0,10)}</div>
+                <div style={{ flex: 1, background: "#fff", color: "#0F172A", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 18px", textAlign: "left" }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.05em", color: "#556070" }}>BİTİŞ</div>
+                  <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, marginTop: 4 }}>{istatistik.tarih_aralik?.bitis?.substring(0,10)}</div>
                 </div>
               </div>
 
@@ -645,8 +645,8 @@ function App() {
 
           {/* Veri Yükleme */}
           {kullanici.rol === "admin" && (
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "20px", marginBottom: 24 }}>
-              <div style={{ fontWeight: 500, marginBottom: 16, color: "#374151" }}>📤 Günlük Veri Yükleme</div>
+            <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px", marginBottom: 24 }}>
+              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 16, color: "#0F172A" }}>📤 Günlük Veri Yükleme</div>
               <div style={{ display: "flex", gap: 24, alignItems: "flex-end" }}>
                 <div style={{ display: "flex", gap: 16, alignItems: "flex-end" }}>
                   <div>
@@ -715,7 +715,7 @@ function App() {
           {/* Revize İndir */}
           <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "20px", display: "flex", gap: 24 }}>
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 500, marginBottom: 16, color: "#374151" }}>⬇ Revize İndir</div>
+              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 16, color: "#0F172A" }}>⬇ Revize İndir</div>
               <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
                 <div>
                   <div style={{ fontSize: 12, color: "#64748B", marginBottom: 6 }}>Week filtresi (opsiyonel, örn: W21,W22)</div>
@@ -739,7 +739,7 @@ function App() {
             {kullanici?.rol === "admin" && (<>
             <div style={{ width: 3, background: "#E2E8F0" }} />
           <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 500, marginBottom: 16, color: "#374151" }}>⬆ Revize Yükle</div>
+            <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 16, color: "#0F172A" }}>⬆ Revize Yükle</div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <select value={revizeYuklemeYil} onChange={e => setRevizeYuklemeYil(e.target.value)}
                 style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
@@ -764,9 +764,9 @@ function App() {
         </div>
 
           {/* Yansımayan Sahalar İndir */}
-          <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8,
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12,
             padding: "14px 20px", marginTop: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ fontWeight: 500, color: "#374151" }}>📋 Sw Kaynaklı Tarafımıza Yansımayan Sahalar</div>
+            <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>📋 Sw Kaynaklı Tarafımıza Yansımayan Sahalar</div>
             <button onClick={yansimayanSahalarIndir} disabled={yansimayanIndiriliyor}
               style={{ padding: "6px 14px", background: "#1D9E75", color: "#fff", border: "none",
                 borderRadius: 6, cursor: "pointer", fontSize: 12, opacity: yansimayanIndiriliyor ? 0.7 : 1 }}>
@@ -775,9 +775,9 @@ function App() {
           </div>
 
           {/* Veri Düzenleme */}
-          <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "20px", marginTop: 24 }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px", marginTop: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div style={{ fontWeight: 500, color: "#374151" }}>✏️ Kesinti Kaydı Düzenleme</div>
+              <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>✏️ Kesinti Kaydı Düzenleme</div>
               <button onClick={() => setAramaAcik(!aramaAcik)}
                 style={{ padding: "6px 14px", background: "#185FA5", color: "#fff", border: "none",
                   borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
@@ -1007,8 +1007,8 @@ function App() {
         <div>
           {/* Reason Dağılımı */}
           {istatistik?.reason_dagilimi && (
-            <div style={{ background: "#d8dbde3e", border: "2px solid #b7b8b8", borderRadius: 5, padding: "16px 20px", marginBottom: 24 }}>
-              <div style={{ fontWeight: 500, marginBottom: 12, color: "#252020" }}>Reason Dağılımı</div>
+            <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 20px", marginBottom: 24 }}>
+              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 12, color: "#0F172A" }}>Reason Dağılımı</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {Object.entries(istatistik.reason_dagilimi).map(([reason, adet]) => (
                   <div key={reason} onClick={() => reasonSecToggle(reason)}
@@ -1025,9 +1025,9 @@ function App() {
 
           {/* Yıl Karşılaştırma */}
           {karsilastirma && (
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "20px", marginBottom: 24 }}>
+            <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px", marginBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
-                <div style={{ fontWeight: 500, color: "#374151" }}>📊 Yıllık Karşılaştırma</div>
+                <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>📊 Yıllık Karşılaştırma</div>
                 <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                   <div style={{ position: "relative" }}>
                     <button onClick={() => setYilListesiAcik(!yilListesiAcik)}
