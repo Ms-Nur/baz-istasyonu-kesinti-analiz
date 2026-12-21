@@ -841,7 +841,7 @@ function AylikMedianTablosu({ veri, yillar }) {
   const bul = (ay, yil, alan) => veri.find(v => v.ay === ay && v.yil === yil)?.[alan];
   return (
     <div style={{ overflowX: "auto", border: "1px solid #EEF2F6", borderRadius: 8 }}>
-      <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 11 }}>
+      <table className="koru" style={{ borderCollapse: "collapse", width: "100%", fontSize: 11 }}>
         <thead>
           <tr>
             <th style={{ ...TABLO_BASLIK_STIL, background: "#334155", textAlign: "left" }}>Ay</th>
@@ -1089,10 +1089,7 @@ export default function KpiTrafikAvailability({ rol }) {
   return (
     <div style={{ padding: 16, fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <h2 style={{ margin: 0, fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 20, fontWeight: 600, color: "#0F172A" }}>KPI Trafik Availability — {BOLGE}</h2>
-          <div style={{ fontSize: 13, color: "#556070" }}>Günlük ve aylık availability, referans hedefe göre sapma, drop ve trafik hacmi.</div>
-        </div>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 28, padding: "0 12px", borderRadius: 999, background: "#E8EFFD", color: "#1D4ED8", fontSize: 12.5, fontWeight: 600 }}>Bölge: {BOLGE}</span>
         <button onClick={kpiExcelIndir} disabled={kpiIndiriliyor} style={{
           height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid #0369A1", background: kpiIndiriliyor ? "#E2E8F0" : "#0369A1",
           color: kpiIndiriliyor ? "#64748B" : "#fff", fontWeight: 600, fontSize: 12.5, cursor: kpiIndiriliyor ? "default" : "pointer"
@@ -1130,9 +1127,9 @@ export default function KpiTrafikAvailability({ rol }) {
       )}
 
       <div style={{ display: "flex", gap: 4, marginBottom: 18, borderBottom: "1px solid #E2E8F0" }}>
-        <button style={kpiSekmeBtnStil(kpiSekme === "grafikler")} onClick={() => setKpiSekme("grafikler")}>📈 Grafikler</button>
+        <button style={kpiSekmeBtnStil(kpiSekme === "grafikler")} onClick={() => setKpiSekme("grafikler")}>Grafikler</button>
         <button style={kpiSekmeBtnStil(kpiSekme === "aylik")} onClick={() => setKpiSekme("aylik")}>🗓️ Aylık Median</button>
-        <button style={kpiSekmeBtnStil(kpiSekme === "veri")} onClick={() => setKpiSekme("veri")}>📋 Veri / Ses Trafiği Hacmi</button>
+        <button style={kpiSekmeBtnStil(kpiSekme === "veri")} onClick={() => setKpiSekme("veri")}>Veri / Ses Trafiği Hacmi</button>
       </div>
 
       {kpiSekme === "grafikler" && (

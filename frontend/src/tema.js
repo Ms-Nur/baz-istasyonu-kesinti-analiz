@@ -34,6 +34,18 @@ export const MODULLER = [
   ["akademik", "Akademik Analiz", "M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5", "goruntuleyen"],
   ["admin", "Admin", "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4", "admin"],
 ];
+// Modül başlığının altında görünen kısa açıklama (tasarım taslağı)
+export const MODUL_ACIKLAMA = {
+  veri: "Dosyaları yükleyin, sistemdeki verinin hangi güne kadar geldiğini görün ve hazır raporları indirin.",
+  kpi: "Günlük ve aylık trafik availability, referans hedefe göre sapma, drop ve veri/ses trafik hacmi.",
+  istatistik: "Reason dağılımı, yıllık karşılaştırma ve cluster bazında AVB puanları.",
+  dashboard: "Kesintilerin il, ilçe, kök sebep ve kırılım dağılımı; ek analizler ve haftalık rapor.",
+  aku: "Enerji kesintilerinde akünün dayandığı süre, kritik sahalar ve backup ihtiyacı.",
+  sicaklik: "Yüksek sıcaklık nedeniyle kapanan sahalar, risk durumu ve klima aksiyonları.",
+  aksiyon: "Akü ve sıcaklık ekranlarında girilen aksiyonların aylık dağılımı ve detayı.",
+  akademik: "Akü ML tahmini, KPI anomali tespiti ve AHP-TOPSIS saha önceliklendirmesi.",
+  admin: "Kullanıcılar, veri düzeltme ve bakım işlemleri.",
+};
 const ROL_SIRA = { goruntuleyen: 1, yetkili: 2, admin: 3 };
 export const rolModulleri = (rol) => MODULLER.filter((m) => (ROL_SIRA[rol] || 1) >= ROL_SIRA[m[3]]);
 
@@ -57,6 +69,21 @@ const CSS = `
 .sn-il{transition:transform .5s}
 .sn-cip:hover{border-color:#38BDF8!important}
 .sn-dugme:hover{filter:brightness(1.1)}
+/* ---- Modül sayfaları: tasarım taslağındaki görsel dil (yalnız görünüm; .koru içindekilere dokunulmaz) ---- */
+.sn-modul{font-family:Inter,system-ui,sans-serif;color:#0F172A}
+.sn-modul div[style*="border: 1px solid rgb(226, 232, 240)"][style*="border-radius: 8px"]:not(.koru *){border-radius:12px!important}
+.sn-modul div[style*="background: rgb(248, 250, 252)"][style*="border: 1px solid rgb(226, 232, 240)"]:not(.koru *){background:#fff!important}
+.sn-modul div[style*="border: 1px solid rgb(226, 232, 240)"][style*="border-radius"]:not(.koru *):not(.koru){box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.sn-modul table:not(.koru) th:not(.koru *){font-size:11px!important;font-weight:600!important;text-transform:uppercase;letter-spacing:.04em;color:#556070!important;background:#F8FAFC!important;border-bottom:1px solid #E2E8F0!important}
+.sn-modul table:not(.koru) td:not(.koru *){border-bottom-color:#EEF2F6}
+.sn-modul table:not(.koru) tbody tr:not(.koru *):hover td{background-color:#F8FAFC}
+.sn-modul select,.sn-modul input[type=text],.sn-modul input[type=search],.sn-modul input[type=number],.sn-modul input[type=date],.sn-modul input:not([type]),.sn-modul textarea{border-radius:8px!important;border-color:#CBD5E1!important;font-family:inherit}
+.sn-modul select,.sn-modul input[type=text],.sn-modul input[type=search],.sn-modul input[type=number],.sn-modul input[type=date],.sn-modul input:not([type]){min-height:34px;box-sizing:border-box}
+.sn-modul button{font-family:inherit}
+.sn-modul button[style*="background: rgb(24, 95, 165)"]:not(.koru *){background:#0369A1!important;border-color:#0369A1!important}
+.sn-modul button[style*="border-radius: 6px"]:not(.koru *){border-radius:8px!important}
+.sn-modul input[type=file]{font-size:12px}
+.sn-modul input[type=file]::file-selector-button{height:30px;padding:0 12px;margin-right:8px;border:1px solid #CBD5E1;border-radius:8px;background:#fff;color:#0F172A;font:600 12px Inter,sans-serif;cursor:pointer}
 `;
 
 export function useTemaCss() {

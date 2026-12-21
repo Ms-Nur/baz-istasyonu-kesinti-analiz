@@ -53,7 +53,7 @@ export default function HaftalikRapor({ onKapat }) {
             <button type="button" onClick={onKapat} aria-label="Kapat" style={{ height: 36, width: 36, borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", cursor: "pointer" }}>✕</button>
           </div>
         </div>
-        <div id="haftalik-rapor" ref={ref} style={{ width: 794, minHeight: 1123, background: "#fff", padding: "40px 44px", boxSizing: "border-box", fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A", display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 10px 30px rgba(15,23,42,.25)" }}>
+        <div id="haftalik-rapor" ref={ref} className="koru" style={{ width: 794, minHeight: 1123, background: "#fff", padding: "40px 44px", boxSizing: "border-box", fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A", display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 10px 30px rgba(15,23,42,.25)" }}>
           {!v ? <div style={{ color: "#94A3B8" }}>Yükleniyor...</div> : (v.hata || !v.dagilim) ? <div style={{ color: "#9B1C1C" }}>{v.hata || v.detail || "Rapor alınamadı"}</div> : (
             <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", borderBottom: "2px solid #0F172A", paddingBottom: 10 }}>

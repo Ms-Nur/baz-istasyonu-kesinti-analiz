@@ -766,7 +766,7 @@ function App() {
           {/* Yansımayan Sahalar İndir */}
           <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12,
             padding: "14px 20px", marginTop: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>📋 Sw Kaynaklı Tarafımıza Yansımayan Sahalar</div>
+            <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>Sw Kaynaklı Tarafımıza Yansımayan Sahalar</div>
             <button onClick={yansimayanSahalarIndir} disabled={yansimayanIndiriliyor}
               style={{ padding: "6px 14px", background: "#1D9E75", color: "#fff", border: "none",
                 borderRadius: 6, cursor: "pointer", fontSize: 12, opacity: yansimayanIndiriliyor ? 0.7 : 1 }}>
@@ -1027,7 +1027,7 @@ function App() {
           {karsilastirma && (
             <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px", marginBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
-                <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>📊 Yıllık Karşılaştırma</div>
+                <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>Yıllık Karşılaştırma</div>
                 <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                   <div style={{ position: "relative" }}>
                     <button onClick={() => setYilListesiAcik(!yilListesiAcik)}
@@ -1216,7 +1216,7 @@ function App() {
           {avbTrend && avbBolge && (
             <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>📡 AVB Dashboard</div>
+                <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>AVB Dashboard</div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <select value={aktifAvbYil} onChange={e => {
                       const y = e.target.value; setAvbYil(y); setAvbCeyrek("");

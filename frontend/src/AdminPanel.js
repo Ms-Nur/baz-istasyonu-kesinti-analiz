@@ -476,19 +476,15 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
   return (
     <div style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
-      <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B", marginBottom: 16 }}>
-        ⚙️ Admin Paneli
-      </div>
 
       {/* Sekmeler */}
-      <div style={{ display: "flex", gap: 4, borderBottom: "2px solid #E2E8F0", marginBottom: 20 }}>
-        {[["liste", "👥 Kullanıcılar"], ["ekle", "➕ Kullanıcı Ekle"], ["sifre", "🔑 Şifre Sıfırla"], ["sistem", "🛠️ Sistem"]].map(([id, label]) => (
+      <div role="group" style={{ display: "inline-flex", gap: 2, padding: 3, background: "#E8ECF2", borderRadius: 9, marginBottom: 20, flexWrap: "wrap" }}>
+        {[["liste", "Kullanıcılar"], ["ekle", "Kullanıcı Ekle"], ["sifre", "Şifre Sıfırla"], ["sistem", "Veri yönetimi ve bakım"]].map(([id, label]) => (
           <button key={id} onClick={() => setAktifSekme(id)}
-            style={{ padding: "8px 16px", border: "none",
-              borderBottom: aktifSekme === id ? "2px solid #185FA5" : "2px solid transparent",
-              background: "none", cursor: "pointer", fontSize: 13,
-              fontWeight: aktifSekme === id ? 600 : 400,
-              color: aktifSekme === id ? "#185FA5" : "#64748B", marginBottom: -2 }}>
+            style={{ height: 34, padding: "0 16px", border: 0, borderRadius: 7,
+              background: aktifSekme === id ? "#fff" : "transparent", cursor: "pointer", fontSize: 13, fontWeight: 600,
+              boxShadow: aktifSekme === id ? "0 1px 2px rgba(15,23,42,.12)" : "none",
+              color: aktifSekme === id ? "#0F172A" : "#556070" }}>
             {label}
           </button>
         ))}

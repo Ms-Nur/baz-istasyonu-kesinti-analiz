@@ -199,10 +199,7 @@ export default function AksiyonTakip() {
   return (
     <div style={{ fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontWeight: 600, fontSize: 20 }}>Aylık Aksiyon Takip</div>
-          <div style={{ fontSize: 13, color: "#556070" }}>Akü ve sıcaklık ekranlarında girilen aksiyonların aylık dağılımı ve detayı.</div>
-        </div>
+        <div style={{ fontWeight: 600, fontSize: 15 }}>Aylık aksiyon özeti</div>
         <div role="group" style={{ display: "flex", gap: 2, padding: 3, background: "#E8ECF2", borderRadius: 9 }}>
           {yilSecenekleri.map(y => (
             <button key={y} onClick={() => setAktifYil(y)}

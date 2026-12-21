@@ -187,10 +187,6 @@ export default function SicaklikTakip({ rol }) {
 
   return (
     <div style={{ fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16 }}>
-        <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontWeight: 600, fontSize: 20, color: "#0F172A" }}>Sıcaklık / Klima Takip Sistemi</div>
-        <div style={{ fontSize: 13, color: "#556070" }}>Yüksek sıcaklık nedeniyle kapanan sahalar, risk durumu ve klima aksiyonları.</div>
-      </div>
 
       {/* Özet Kartlar */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 20 }}>

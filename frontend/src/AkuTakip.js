@@ -764,10 +764,6 @@ export default function AkuTakip({ rol, hedefSaha }) {
         </div>
       )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontWeight: 600, fontSize: 20 }}>Akü Takip Sistemi</div>
-          <div style={{ fontSize: 13, color: "#556070" }}>Enerji kesintilerinde akünün dayandığı süre, kritik sahalar ve backup ihtiyacı.</div>
-        </div>
         <div role="group" style={{ display: "flex", gap: 2, padding: 3, background: "#E8ECF2", borderRadius: 9, flexWrap: "wrap" }}>
           {[["akutakip", "Akü Takip"], ["genelbackup", "Genel Saha Backup Durumları"], ["ihtiyac", "Backup İhtiyaç Analizi"]].map(([key, label]) => (
             <button key={key} onClick={() => setAktifSekme(key)}

@@ -1,7 +1,7 @@
 // Uygulama kabuğu: üst çubuk (logo, saha arama kartı, tema, animasyon, kullanıcı) ve sol modül rayı.
 // Modüllerin içeriği değişmeden children olarak gösterilir.
 import { useEffect, useRef, useState } from "react";
-import { NabizLogo, Ikon, rolModulleri, BASLIK_FONT, FONT, DURUM_RENK, tr } from "./tema";
+import { NabizLogo, Ikon, rolModulleri, BASLIK_FONT, FONT, DURUM_RENK, tr, MODUL_ACIKLAMA } from "./tema";
 
 const SON_ANAHTAR = "sonBakilanSahalar";
 const sonBakilanlar = () => { try { return JSON.parse(localStorage.getItem(SON_ANAHTAR)) || []; } catch { return []; } };
@@ -165,14 +165,18 @@ export default function Kabuk({ t, tema, setTema, animasyon, setAnimasyon, kulla
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           {aktifEkran === "merkez" ? children : (
-            <div style={{ padding: 20 }}>
-              <div style={{ background: t.icerik, color: "#0F172A", borderRadius: 16, padding: 24, minHeight: "calc(100vh - 151px)",
-                boxShadow: tema === "koyu" ? "0 20px 60px rgba(0,0,0,.4)" : "0 4px 20px rgba(15,23,42,.06)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18 }}>
-                  <Ikon d={(moduller.find((m) => m[0] === aktifEkran) || [])[2] || ""} boyut={22} renk="#0EA5E9" />
-                  <span style={{ fontFamily: BASLIK_FONT, fontSize: 20, fontWeight: 600 }}>{(moduller.find((m) => m[0] === aktifEkran) || [])[1]}</span>
+            <div style={{ padding: tema === "koyu" ? 20 : 0 }}>
+              <div className="sn-modul" style={{ background: tema === "koyu" ? t.icerik : "#F3F5F8", color: "#0F172A", borderRadius: tema === "koyu" ? 16 : 0,
+                padding: "28px 32px 48px", minHeight: tema === "koyu" ? "calc(100vh - 111px)" : "calc(100vh - 71px)", boxSizing: "border-box",
+                boxShadow: tema === "koyu" ? "0 20px 60px rgba(0,0,0,.4)" : "none" }}>
+                <div style={{ maxWidth: 1440, margin: "0 auto" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 22 }}>
+                    <div style={{ fontSize: 12, color: "#556070", fontWeight: 500 }}>Şebeke Nabzı <span aria-hidden="true">›</span> {(moduller.find((m) => m[0] === aktifEkran) || [])[1]}</div>
+                    <h1 style={{ margin: 0, fontFamily: BASLIK_FONT, fontSize: 28, fontWeight: 600, letterSpacing: "-.01em", color: "#0F172A" }}>{(moduller.find((m) => m[0] === aktifEkran) || [])[1]}</h1>
+                    {MODUL_ACIKLAMA[aktifEkran] && <p style={{ margin: 0, fontSize: 14, color: "#556070", maxWidth: 760, lineHeight: 1.5 }}>{MODUL_ACIKLAMA[aktifEkran]}</p>}
+                  </div>
+                  {children}
                 </div>
-                {children}
               </div>
             </div>
           )}
