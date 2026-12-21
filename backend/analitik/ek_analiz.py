@@ -10,6 +10,7 @@ hesaplama mantığını değiştirmez.
 - backup_ihtiyac  : saha yük dosyası + enerji kesintileri -> teorik / gerçekleşen / ihtiyaç backup
 """
 import math
+import os
 import pandas as pd
 
 from analitik.aku_ml import aku_enerji_maskesi, backup_dakika
@@ -179,7 +180,7 @@ def saha_mtbf(df: pd.DataFrame, site_id: str):
 
 
 # ---------------------------------------------------------------- akü: backup ihtiyaç analizi
-KULLANILABILIR = 0.8          # nominal kapasitenin kullanılabilir oranı
+KULLANILABILIR = float(os.getenv("AKU_KULLANILABILIR", "0.8"))  # kullanılabilir kapasite oranı (DoD); ortam değişkeniyle değiştirilebilir
 SAGLIK_ESIK = 0.6             # gerçekleşen / teorik bunun altındaysa akü değişimi
 PAY_DK = 30                   # ihtiyaç backup'a eklenen güvenlik payı
 MODUL_AH = 100                # kapasite artırımı 100 Ah modüllere yuvarlanır
@@ -227,11 +228,9 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
     d['bkp'] = d['backup'].map(backup_dakika)
     d = d[d['bkp'].fillna(0) > 0]
     d['sure_dk'] = pd.to_numeric(d['kesinti_sure_saat'], errors='coerce').fillna(0) * 60
-    # Şebeke dönüş süresi: mains başlangıç–bitiş saati varsa doğrudan mains süresi;
-    # yoksa backup + sahanın kesik kaldığı süre (mains başlangıcından sahanın düzelmesine kadar)
-    ms = d.apply(lambda r: _sure_dk(r.get('mains_baslangic'), r.get('mains_bitis')), axis=1)
-    d['donus_kaynak'] = ms.notna().map({True: 'mains', False: 'tahmin'})
-    d['donus'] = ms.where(ms.notna() & (ms >= d['bkp']), d['bkp'] + d['sure_dk'])
+    # Şebeke dönüş süresi = backup + sahanın kesik kaldığı süre (her kayıtta ikisi de var;
+    # geçmiş verilerde mains bitiş saati olmadığı için mains saatleri kullanılmaz)
+    d['donus'] = d['bkp'] + d['sure_dk']
     d['tarih_dt'] = pd.to_datetime(d['tarih'], errors='coerce')
     d = d.sort_values('tarih_dt')
     if il:
@@ -272,10 +271,7 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
         eksik_ah = math.ceil(eksik_dk / 60 * y['yuk_akim'] / KULLANILABILIR / MODUL_AH) * MODUL_AH if eksik_dk else 0
         if saglik < SAGLIK_ESIK:
             oneri = 'Akü değişimi'
-            yeni = int(y['aku_kapasite']) + int(eksik_ah)
-            detay = (f'Akü grubu yenilenmeli (sağlık %{round(saglik * 100)}). Yeni grup en az {yeni} Ah olmalı: '
-                     f'mevcut {int(y["aku_kapasite"])} Ah ihtiyaca yetmiyor, +{int(eksik_ah)} Ah' if eksik_ah else
-                     f'Akü grubu yenilenmeli (sağlık %{round(saglik * 100)}); aynı kapasite ({int(y["aku_kapasite"])} Ah) yeterli')
+            detay = f'Akü değişimi{f" + {eksik_ah} Ah" if eksik_ah else ""} (sağlık %{round(saglik * 100)})'
         elif eksik_dk > 0:
             oneri = 'Jeneratör' if eksik_ah > JEN_AH else 'Kapasite artırımı'
             detay = (f'Eksik {eksik_ah} Ah: akü ile karşılanamaz, sabit/mobil jeneratör' if oneri == 'Jeneratör'
@@ -296,7 +292,6 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
     return {'satirlar': satirlar, 'sayac': sayac,
             'medyan_saglik': round(float(pd.Series(saglik_list).median() * 100)) if saglik_list else None,
             'matris': {'backup': bl, 'acik': al, 'degerler': M.values.tolist(), 'olay': int(len(d))},
-            'donus_kaynak': d['donus_kaynak'].value_counts().to_dict(),
             'egri': egri,
             'parametre': {'kullanilabilir': KULLANILABILIR, 'saglik_esik': SAGLIK_ESIK, 'pay_dk': PAY_DK,
                           'modul_ah': MODUL_AH, 'jen_ah': JEN_AH},

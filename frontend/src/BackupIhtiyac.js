@@ -186,8 +186,7 @@ export default function BackupIhtiyac({ rol }) {
           <section style={kart}>
             <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
               <div><h2 style={baslik}>Backup ihtiyaç analizi</h2>
-                <p style={alt}>Yük dosyası + enerji kesintileri (geçiş noktası ve smallcell hariç). Sadece enerji kesintisi yaşamış ve yük bilgisi olan sahalar.
-                  {veri.donus_kaynak && ` Şebeke dönüşü: ${sayi(veri.donus_kaynak.mains || 0)} olayda mains saatlerinden, ${sayi(veri.donus_kaynak.tahmin || 0)} olayda backup + kesinti süresinden.`}</p></div>
+                <p style={alt}>Yük dosyası + enerji kesintileri (geçiş noktası ve smallcell hariç). Sadece enerji kesintisi yaşamış ve yük bilgisi olan sahalar.</p></div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <select aria-label="İl" value={il} onChange={e => setIl(e.target.value)} style={{ height: 36, borderRadius: 8, border: "1px solid #CBD5E1", padding: "0 10px", fontSize: 13 }}>
                   <option value="">Tüm iller</option>{iller.map(x => <option key={x} value={x}>{x}</option>)}
@@ -199,7 +198,7 @@ export default function BackupIhtiyac({ rol }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 10, fontSize: 12.5, lineHeight: 1.5 }}>
               {[["Gitmesi gereken (teorik)", `Akü kapasitesi (Ah) × ${String(p.kullanilabilir).replace(".", ",")} ÷ yük akımı (A) × 60. Ah ÷ A = saat; × 60 dakikaya çevirir. ${String(p.kullanilabilir).replace(".", ",")}: akü tamamen boşaltılamaz (düşük gerilim kesmesi, sıcaklık, yaşlanma), kullanılabilir kapasite ~%${Math.round(p.kullanilabilir * 100)}.`],
                 ["Gerçekleşen", "Son 3 enerji kesintisinin backup ortalaması (Akü Takip kuralı)"],
-                ["İhtiyaç", `Şebeke dönüş süresi = mains başlangıç → mains bitiş saati (mains bitişi yoksa: backup + sahanın kesik kaldığı süre). Sahanın medyanı (3’ten az olayda ilçe medyanı) + ${p.pay_dk} dk pay.`],
+                ["İhtiyaç", `Şebeke dönüş süresi = backup + sahanın kesik kaldığı süre. Sahanın medyanı (3’ten az olayda ilçe medyanı) + ${p.pay_dk} dk pay.`],
                 ["Akü sağlığı", `Gerçekleşen ÷ teorik. %${Math.round(p.saglik_esik * 100)} altı → önce akü değişimi`]].map(([a, b]) => (
                 <div key={a} style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 10 }}><b style={{ color: "#0369A1" }}>{a}</b><br />{b}</div>
               ))}
