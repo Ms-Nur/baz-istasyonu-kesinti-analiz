@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import KpiGunNot, { KpiBullet } from "./KpiGunNot";
 import { BOLGE } from "./config";
+import KpiOzetKartlar from "./KpiOzetKartlar";
+import { Seg } from "./ui";
 
 const API = "";
 const authFetch = (url, options = {}) => {
@@ -1087,7 +1089,7 @@ export default function KpiTrafikAvailability({ rol }) {
     : dropGecisSecenekleri;
 
   return (
-    <div style={{ padding: 16, fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
+    <div style={{ fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 28, padding: "0 12px", borderRadius: 999, background: "#E8EFFD", color: "#1D4ED8", fontSize: 12.5, fontWeight: 600 }}>Bölge: {BOLGE}</span>
         <button onClick={kpiExcelIndir} disabled={kpiIndiriliyor} style={{
@@ -1126,10 +1128,9 @@ export default function KpiTrafikAvailability({ rol }) {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 4, marginBottom: 18, borderBottom: "1px solid #E2E8F0" }}>
-        <button style={kpiSekmeBtnStil(kpiSekme === "grafikler")} onClick={() => setKpiSekme("grafikler")}>Grafikler</button>
-        <button style={kpiSekmeBtnStil(kpiSekme === "aylik")} onClick={() => setKpiSekme("aylik")}>🗓️ Aylık Median</button>
-        <button style={kpiSekmeBtnStil(kpiSekme === "veri")} onClick={() => setKpiSekme("veri")}>Veri / Ses Trafiği Hacmi</button>
+      <KpiOzetKartlar />
+      <div style={{ marginBottom: 18 }}>
+        <Seg secenekler={[["grafikler", "Grafikler"], ["aylik", "Aylık median"], ["veri", "Veri / ses trafiği hacmi"]]} deger={kpiSekme} onChange={setKpiSekme} />
       </div>
 
       {kpiSekme === "grafikler" && (

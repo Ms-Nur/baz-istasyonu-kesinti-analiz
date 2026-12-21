@@ -5419,6 +5419,51 @@ def veri_kapsama(donem: str = None, token_data=Depends(rol_kontrol("goruntuleyen
         return {"hata": str(e)}
 
 
+@app.get("/kpi/ozet-kartlar")
+def kpi_ozet_kartlar(bolge: str = BOLGE, teknoloji: str = "2g3g", token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """KPI üst kartları (yalnız okuma): yıl medyanı vs referans, hedefi tutan ay (aylık medyan ≥ referans),
+    son 30 günde referansın 0,002 pp+ altında kalan gün, aynı dönem yıllık değişim."""
+    try:
+        bolge = bolge.strip().upper()
+        tek = "lte" if teknoloji.lower() == "lte" else "2g3g"
+        kol = "kpi_lte" if tek == "lte" else "kpi_2g3g"
+        conn = baglanti_olustur()
+        df = df_oku(f"SELECT tarih, yil, ay, {kol} AS v FROM kpi_trafik WHERE bolge=? AND {kol} IS NOT NULL", conn, params=[bolge])
+        ref = df_oku("SELECT yil, referans_deger FROM kpi_referans WHERE bolge=? AND metrik=?", conn, params=[bolge, tek])
+        notlar = df_oku("SELECT DISTINCT tarih FROM kpi_gun_notlar", conn)
+        conn.close()
+        if df.empty:
+            return {"bos": True}
+        df["t"] = pd.to_datetime(df["tarih"], errors="coerce")
+        df = df.dropna(subset=["t"]).sort_values("t")
+        refd = {int(r.yil): float(r.referans_deger) for r in ref.itertuples() if pd.notna(r.referans_deger)}
+        yil = int(df["yil"].max())
+        son = df["t"].max()
+        cy = df[df["yil"] == yil]
+        med = float(cy["v"].median())
+        aylik = {}
+        for y, g in df.groupby("yil"):
+            r = refd.get(int(y))
+            m = g.groupby("ay")["v"].median()
+            aylik[int(y)] = {"tutan": int((m >= r).sum()) if r is not None else None, "ay": int(len(m))}
+        s30 = df[df["t"] > son - pd.Timedelta(days=30)]
+        r_y = refd.get(yil)
+        dusus = s30[s30["v"] < (r_y - 0.002)] if r_y is not None else s30.iloc[0:0]
+        notlu = set(pd.to_datetime(notlar["tarih"], errors="coerce").dropna().dt.strftime("%Y-%m-%d"))
+        dusus_gun = set(dusus["t"].dt.strftime("%Y-%m-%d"))
+        onceki = df[(df["yil"] == yil - 1) & (df["t"] <= son - pd.DateOffset(years=1))]
+        onceki_med = float(onceki["v"].median()) if not onceki.empty else None
+        return {
+            "yil": yil, "son": son.strftime("%Y-%m-%d"), "medyan": round(med, 4), "referans": r_y,
+            "aylik": aylik, "dusus_gun": len(dusus_gun), "notlu_dusus": len(dusus_gun & notlu),
+            "onceki_medyan": None if onceki_med is None else round(onceki_med, 4),
+            "degisim": None if onceki_med is None else round(med - onceki_med, 4),
+        }
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return {"hata": str(e)}
+
+
 from fastapi.staticfiles import StaticFiles
 
 if os.path.isdir("static"):  # Docker imajında React build buraya kopyalanır

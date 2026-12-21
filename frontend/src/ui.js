@@ -83,3 +83,6 @@ export function Btn({ ana, children, style, ...p }) {
 // "2026-12-13" → "13.12.2026"
 export const trTarih = (s) => (s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : "—");
 export const gunFarki = (a, b) => (a && b ? Math.round((new Date(b) - new Date(a)) / 86400000) : null);
+
+// %99,986 biçimi
+export const yuzde = (v, h = 3) => (v == null ? "—" : `%${Number(v).toFixed(h).replace(".", ",")}`);
