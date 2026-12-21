@@ -757,22 +757,23 @@ export default function AkuTakip({ rol, hedefSaha }) {
   );
 
   return (
-    <div style={{ fontFamily: "Segoe UI, sans-serif" }}>
+    <div style={{ fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
       {akuHata && (
         <div style={{ background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#991B1B", borderRadius: 6, padding: "8px 12px", fontSize: 12, marginBottom: 12 }}>
           Akü analizi alınamadı: {akuHata}
         </div>
       )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
-        <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B" }}>
-          🔋 Akü Takip Sistemi
-          <span style={{ fontWeight: 400, fontSize: 11, color: "#94A3B8", marginLeft: 8 }}></span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontWeight: 600, fontSize: 20 }}>Akü Takip Sistemi</div>
+          <div style={{ fontSize: 13, color: "#556070" }}>Enerji kesintilerinde akünün dayandığı süre, kritik sahalar ve backup ihtiyacı.</div>
         </div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div role="group" style={{ display: "flex", gap: 2, padding: 3, background: "#E8ECF2", borderRadius: 9, flexWrap: "wrap" }}>
           {[["akutakip", "Akü Takip"], ["genelbackup", "Genel Saha Backup Durumları"], ["ihtiyac", "Backup İhtiyaç Analizi"]].map(([key, label]) => (
             <button key={key} onClick={() => setAktifSekme(key)}
-              style={{ padding: "6px 14px", borderRadius: 6, border: "1px solid #E2E8F0", cursor: "pointer", fontSize: 12,
-                background: aktifSekme === key ? "#185FA5" : "#fff", color: aktifSekme === key ? "#fff" : "#64748B" }}>
+              style={{ height: 32, padding: "0 14px", borderRadius: 7, border: 0, cursor: "pointer", fontSize: 12.5, fontWeight: 600,
+                boxShadow: aktifSekme === key ? "0 1px 2px rgba(15,23,42,.12)" : "none",
+                background: aktifSekme === key ? "#fff" : "transparent", color: aktifSekme === key ? "#0F172A" : "#556070" }}>
               {label}
             </button>
           ))}
@@ -793,7 +794,7 @@ export default function AkuTakip({ rol, hedefSaha }) {
       <>
 
       {/* Özet Kartlar */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 10, marginBottom: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 20 }}>
         {[
           { label: "Toplam Saha", value: ozet.toplam, renk: "#185FA5", bg: "#EBF3FF" },
           { label: "🔴 Kritik", value: ozet.kritik, renk: "#9B1C1C", bg: "#FCEBEB" },
@@ -802,10 +803,11 @@ export default function AkuTakip({ rol, hedefSaha }) {
           { label: "🔵 Takip Ediliyor", value: ozet.takipEdiliyor, renk: "#1E40AF", bg: "#EFF6FF" },
           { label: "📌 Manuel", value: veriler.filter(s => s.manuel && s.durum === "Manuel").length, renk: "#7B4000", bg: "#FFF8F0" },
         ].map((k, i) => (
-          <div key={i} style={{ background: k.bg, borderRadius: 8, padding: "12px 16px", cursor: i > 0 ? "pointer" : "default" }}
+          <div key={i} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "12px 14px", cursor: i > 0 ? "pointer" : "default", display: "flex", flexDirection: "column", gap: 6 }}
             onClick={() => i > 0 && setFiltre(["Tümü", "Kritik", "Tekrar Uyarı", "Uyarı", "Takip Ediliyor"][i])}>
-            <div style={{ fontSize: 11, color: "#64748B", marginBottom: 4 }}>{k.label}</div>
-            <div style={{ fontSize: 24, fontWeight: 700, color: k.renk }}>{k.value}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".04em" }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: k.renk, flexShrink: 0 }} />{k.label.replace(/^[^\wÇĞİÖŞÜçğıöşü(]+\s/u, "")}</div>
+            <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, color: k.renk }}>{k.value}</div>
           </div>
         ))}
       </div>
@@ -817,13 +819,13 @@ export default function AkuTakip({ rol, hedefSaha }) {
           placeholder="Saha kodu veya ilçe ara... (örn: VRES1;DY726;ERN4Q)"
           value={aramaMetni}
           onChange={e => setAramaMetni(e.target.value)}
-          style={{ padding: "7px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, width: 260 }}
+          style={{ height: 36, padding: "0 12px", border: "1px solid #CBD5E1", borderRadius: 8, fontSize: 13, width: 300, boxSizing: "border-box" }}
         />
       </div>
 
       {/* Kriter Notu */}
-      <div style={{ fontSize: 11, color: "#64748B", background: "#F8FAFC", border: "1px solid #E2E8F0",
-        borderRadius: 6, padding: "6px 12px", marginBottom: 16 }}>
+      <div style={{ fontSize: 12, color: "#334155", background: "#F0F7FC", border: "1px solid #CFE3F2",
+        borderRadius: 10, padding: "10px 14px", marginBottom: 16, lineHeight: 1.5 }}>
         ℹ️ <b>Kriter:</b> Elektrik kaynaklı son 6 ayın son 3 kesintinin backup süresi ortalamasına göre; ortalama ≤1 saat ise <b>Kritik</b>,
         1-2 saat arası ise <b>Uyarı</b> olarak işaretlenir. Aksiyon alınan sahada, aksiyon sonrası yeni bir kesintide backup
         yine 1 saatin altına düşerse saha <b>Tekrar Uyarı</b>'ya döner; yeni kesinti olmazsa <b>Takip Ediliyor</b> görünür.
@@ -832,17 +834,17 @@ export default function AkuTakip({ rol, hedefSaha }) {
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
         {["Tümü", "Kritik", "Tekrar Uyarı", "Uyarı", "Takip Ediliyor"].map(d => (
           <button key={d} onClick={() => setFiltre(d)}
-            style={{ padding: "6px 14px", borderRadius: 99, border: "1px solid #E2E8F0", cursor: "pointer", fontSize: 12,
-              background: filtre === d ? "#185FA5" : "#fff", color: filtre === d ? "#fff" : "#64748B" }}>
+            style={{ height: 32, padding: "0 14px", borderRadius: 99, border: `1px solid ${filtre === d ? "#0369A1" : "#CBD5E1"}`, cursor: "pointer", fontSize: 12.5, fontWeight: 600,
+              background: filtre === d ? "#0369A1" : "#fff", color: filtre === d ? "#fff" : "#334155" }}>
             {d}
           </button>
         ))}
         <select value={clusterFiltre} onChange={e => setClusterFiltre(e.target.value)}
-          style={{ padding: "7px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
+          style={{ height: 34, padding: "0 10px", border: "1px solid #CBD5E1", borderRadius: 8, fontSize: 12.5, background: "#fff" }}>
           {clusterler.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
         <select value={seciliYil ?? ""} onChange={e => setSeciliYil(Number(e.target.value))}
-          style={{ padding: "7px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
+          style={{ height: 34, padding: "0 10px", border: "1px solid #CBD5E1", borderRadius: 8, fontSize: 12.5, background: "#fff" }}>
           {yillar.map(y => <option key={y} value={y}>{y}</option>)}
         </select>
         <span style={{ fontSize: 12, color: "#94A3B8" }}>{filtreliVeriler.length} saha</span>
@@ -854,19 +856,20 @@ export default function AkuTakip({ rol, hedefSaha }) {
             link.href = URL.createObjectURL(blob);
             link.download = "aku_analiz.xlsx";
             link.click();
-        }} style={{ padding: "6px 14px", background: "#1D9E75", color: "#fff", border: "none",
-          borderRadius: 6, cursor: "pointer", fontSize: 12, marginLeft: "auto" }}>
+        }} style={{ height: 34, padding: "0 14px", background: "#0369A1", color: "#fff", border: "none",
+          borderRadius: 8, cursor: "pointer", fontSize: 12.5, fontWeight: 600, marginLeft: "auto" }}>
             ⬇ Excel İndir
         </button>
       </div>
 
       {(rol === "yetkili" || rol === "admin") && (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16, flexWrap: "wrap" }}>
-          <input type="file" accept=".xlsx" onChange={e => setExcelDosya(e.target.files[0])} />
-          <button onClick={excelYukle} disabled={excelYukleniyor}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 16, flexWrap: "wrap", background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: "10px 12px" }}>
+          <input type="file" accept=".xlsx" onChange={e => setExcelDosya(e.target.files[0])} style={{ fontSize: 12 }} />
+          <button onClick={excelYukle} disabled={excelYukleniyor}
+            style={{ height: 32, padding: "0 14px", borderRadius: 8, border: "1px solid #0369A1", background: "#fff", color: "#0369A1", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
             {excelYukleniyor ? "Yükleniyor..." : "Excel Yükle"}
           </button>
-          <span style={{ fontSize: 11, color: "#94A3B8" }}>
+          <span style={{ fontSize: 11.5, color: "#556070" }}>
             (Toplu saha eklemek için; Exceli indirip Site ID ve Manuel Eklendi kısımlarını doldurun.
             Toplu düzenleme için Son Not; Aksiyon Türü; Aksiyon Tarihi kısmını doldurun)
           </span>
@@ -1048,13 +1051,13 @@ export default function AkuTakip({ rol, hedefSaha }) {
 
           return (
             <div key={saha.site_id} style={{
-              border: `1px solid ${durumStil.border}`,
-              borderRadius: 8, background: "#fff", overflow: "hidden"
+              border: "1px solid #E2E8F0",
+              borderRadius: 10, background: "#fff", overflow: "hidden"
             }}>
               {/* Saha Başlığı */}
               <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px",
-                background: durumStil.bg }}>
-                <div style={{ fontSize: 16 }}>{DURUM_ICON[saha.durum]}</div>
+                background: "#fff" }}>
+                <span aria-hidden="true" title={DURUM_ICON[saha.durum]} style={{ width: 10, height: 10, borderRadius: "50%", background: durumStil.text, flexShrink: 0 }} />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ fontWeight: 700, fontSize: 14, color: "#1E293B" }}>{saha.site_id}</span>
