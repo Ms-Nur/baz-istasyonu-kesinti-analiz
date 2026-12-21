@@ -5218,6 +5218,70 @@ def avb_puan_kaybi_ep(cluster: str = None, network: str = '2G-3G', yil: int = No
         return {"hata": str(e), "detay": traceback.format_exc()}
 
 
+@app.get("/rapor/haftalik")
+def rapor_haftalik(bitis: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Tek sayfalık haftalık rapor verisi: bitiş gününe kadar son 7 gün (varsayılan: kesinti verisinin son günü)."""
+    try:
+        from export_motor import ozet_format_hesapla
+        conn = baglanti_olustur()
+        if not bitis:
+            bitis = df_oku("SELECT MAX(tarih) AS t FROM kesintiler", conn)['t'].iloc[0]
+        b = pd.to_datetime(bitis)
+        bas = (b - pd.Timedelta(days=6)).strftime('%Y-%m-%d')
+        onceki_bas = (b - pd.Timedelta(days=13)).strftime('%Y-%m-%d')
+        bitis = b.strftime('%Y-%m-%d')
+        kes = df_oku("SELECT * FROM kesintiler WHERE tarih>=? AND tarih<=?", conn, params=[onceki_bas, bitis])
+        kpi = df_oku("SELECT tarih, kpi_2g3g, kpi_lte FROM kpi_trafik WHERE bolge=? AND tarih>=? AND tarih<=?", conn, params=[BOLGE, bas, bitis])
+        ref = df_oku("SELECT metrik, referans_deger FROM kpi_referans WHERE bolge=? AND yil=?", conn, params=[BOLGE, int(b.year)])
+        notlar = df_oku("SELECT tarih, teknoloji, not_metni FROM kpi_gun_notlar WHERE tarih>=? AND tarih<=? ORDER BY tarih", conn, params=[bas, bitis])
+        bo = df_oku("SELECT rapor_tarihi, network, aylik_final_puan FROM bolge_ozet WHERE bolge=?", conn, params=[BOLGE])
+        conn.close()
+        bu = kes[kes['tarih'] >= bas].copy()
+        once = kes[kes['tarih'] < bas]
+        for k in ('kesinti_sure_saat', 'data3g', 'data4g'):
+            bu[k] = pd.to_numeric(bu[k], errors='coerce').fillna(0)
+        refd = {r['metrik']: r['referans_deger'] for _, r in ref.iterrows()}
+        kpi['kpi_2g3g'] = pd.to_numeric(kpi['kpi_2g3g'], errors='coerce')
+        # dağılım: üst kırılım bazında 3G data lost payı + en büyük alt kırılım
+        t3 = bu['data3g'].sum() or 1
+        dag = []
+        for u, g in bu.groupby('ust_kirilim'):
+            alt = g.groupby('alt_kirilim')['data3g'].sum().sort_values(ascending=False)
+            dag.append({"ust": u, "pay": round(g['data3g'].sum() / t3 * 100, 1),
+                        "alt": alt.index[0] if len(alt) else "", "alt_pay": round(alt.iloc[0] / t3 * 100, 1) if len(alt) else 0})
+        dag.sort(key=lambda x: -x['pay'])
+        oz = ozet_format_hesapla(bu) if not bu.empty else {}
+        oz_list = sorted([{"ad": k, **v} for k, v in oz.items() if k != 'Toplam' and v['adet']], key=lambda x: -x['etki'])[:5]
+        dusuk = []
+        r2 = refd.get('2g3g')
+        for _, r in kpi.dropna(subset=['kpi_2g3g']).iterrows():
+            if r2 is not None and r['kpi_2g3g'] < r2 - 0.002:
+                nt = notlar[(notlar['tarih'] == r['tarih']) & (notlar['teknoloji'] == '2g3g')]['not_metni'].tolist()
+                dusuk.append({"tarih": r['tarih'], "deger": round(float(r['kpi_2g3g']), 3), "notlar": nt})
+        top = bu.groupby('site_id').agg(kesinti=('site_id', 'size'), sure=('kesinti_sure_saat', 'sum'),
+                                        il=('il', 'first'), ilce=('ilce', 'first'),
+                                        sebep=('reason_yeni_format', lambda s: s.mode().iat[0] if not s.mode().empty else '')).sort_values(['kesinti', 'sure'], ascending=False).head(5)
+        sg = _ek.saat_gun(bu, 'baslangic', False)
+        bo_son = None
+        if not bo.empty:
+            bo['rt'] = pd.to_datetime(bo['rapor_tarihi'], format='%d-%m-%Y', errors='coerce')
+            x = bo[(bo['network'] == '2G-3G') & (bo['rt'] <= b + pd.Timedelta(days=1))].sort_values('rt')
+            bo_son = float(x['aylik_final_puan'].iloc[-1]) if not x.empty else None
+        return {
+            "baslangic": bas, "bitis": bitis, "bolge": BOLGE, "hafta": int(b.isocalendar()[1]),
+            "kesinti": int(len(bu)), "kesinti_onceki": int(len(once)),
+            "ort_sure": round(float(bu['kesinti_sure_saat'].mean()), 2) if len(bu) else None,
+            "ort_sure_onceki": round(float(pd.to_numeric(once['kesinti_sure_saat'], errors='coerce').mean()), 2) if len(once) else None,
+            "kpi_2g3g": round(float(kpi['kpi_2g3g'].mean()), 3) if kpi['kpi_2g3g'].notna().any() else None, "kpi_ref": r2,
+            "avb_final": bo_son, "dagilim": dag[:7], "ozet": oz_list, "dusuk_gunler": dusuk,
+            "sahalar": [{"site_id": i, **{k: (round(float(v), 1) if isinstance(v, float) else v) for k, v in r.items()}} for i, r in top.iterrows()],
+            "yogun_aralik": sg['yogun_aralik'], "yogun_pay": sg['yogun_pay'],
+        }
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
 from fastapi.staticfiles import StaticFiles
 
 if os.path.isdir("static"):  # Docker imajında React build buraya kopyalanır

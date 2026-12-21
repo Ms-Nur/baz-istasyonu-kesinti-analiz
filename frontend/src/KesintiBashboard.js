@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import DashEk, { UstKategoriDumbbell } from "./DashEk";
+import HaftalikRapor from "./HaftalikRapor";
 import "leaflet/dist/leaflet.css";
 import IL_GEOJSON from "./ilGeoJSON";
 import ILCE_GEOJSON from "./ilceGeoJSON";
@@ -322,6 +323,7 @@ export default function KesintiBashboard({ rol, hedefSaha }) {
   const [clusterYillar, setClusterYillar] = useState([new Date().getFullYear()]);
   const [clusterYilListesiAcik, setClusterYilListesiAcik] = useState(false);
   const [clusterYillikVeri, setClusterYillikVeri] = useState(null);
+  const [raporAcik, setRaporAcik] = useState(false);
   const [ustGorunum, setUstGorunum] = useState("cubuk"); // "cubuk" | "dumbbell"
   const [ustKategoriCeyrek, setUstKategoriCeyrek] = useState([]); // boş = Tümü; çoklu seçim (örn [1,3] = Q1+Q3)
   const [ustKategoriCluster, setUstKategoriCluster] = useState("TUMU");
@@ -751,12 +753,17 @@ const aySecimYapIlce = async (ay) => {
       {/* Başlık + Yıl Seçimi */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B" }}>📊 Kesinti Analiz Dashboard</div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <button type="button" onClick={() => setRaporAcik(true)}
+          style={{ padding: "5px 14px", borderRadius: 6, border: "1px solid #185FA5", background: "#fff", color: "#185FA5", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>📄 Haftalık rapor</button>
         <select value={aktifYil} onChange={e => setAktifYil(Number(e.target.value))}
           style={{ padding: "5px 14px", borderRadius: 6, border: "1px solid #E2E8F0", cursor: "pointer",
             fontSize: 13, background: "#185FA5", color: "#fff", fontWeight: 600 }}>
           {yilSecenekleri.map(y => <option key={y} value={y}>{y}</option>)}
         </select>
+        </div>
       </div>
+      {raporAcik && <HaftalikRapor onKapat={() => setRaporAcik(false)} />}
 
       {/* Sekmeler */}
       <div style={{ display: "flex", gap: 4, marginBottom: 16, borderBottom: "1px solid #E2E8F0", paddingBottom: 0 }}>
