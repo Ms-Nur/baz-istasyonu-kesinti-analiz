@@ -1,0 +1,89 @@
+// İstatistik & AVB > AVB puan kaybının kaynağı (şelale grafiği)
+// Cluster'ın ay içinde alabileceği en yüksek puandan, her düşük günün kaybını o günün kesintisine bağlar.
+import { useState, useEffect, useRef } from "react";
+
+const authFetch = (url) => fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
+const p2 = (v) => (v == null ? "—" : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const RENK = { "Enerji": "#0369A1", "HW": "#2563EB", "HW Diğer": "#7C3AED", "Transmisyon": "#0F766E", "Sıcaklık": "#EA580C", "Fiber": "#64748B", "Diğer": "#94A3B8" };
+const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+
+export default function AvbPuanKaybi({ network = "2G-3G" }) {
+  const [cluster, setCluster] = useState("");
+  const [net, setNet] = useState(network);
+  const [v, setV] = useState(null);
+  const [acik, setAcik] = useState(null);
+  const ref = useRef(null);
+  useEffect(() => { setNet(network); }, [network]);
+  useEffect(() => {
+    setV(null);
+    authFetch(`/avb/puan-kaybi?network=${encodeURIComponent(net)}${cluster ? `&cluster=${encodeURIComponent(cluster)}` : ""}`)
+      .then(r => r.json()).then(setV).catch(e => setV({ hata: String(e) }));
+  }, [cluster, net]);
+
+  const png = async () => {
+    if (!window.html2canvas) {
+      await new Promise((ok, h) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"; s.onload = ok; s.onerror = h; document.body.appendChild(s); });
+    }
+    const c = await window.html2canvas(ref.current, { backgroundColor: "#fff", scale: 2 });
+    const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = `AVB_puan_kaybi_${v?.cluster}_${net}.png`; a.click();
+  };
+
+  const satirlar = v && !v.hata ? [{ etiket: `Potansiyel (${v.gun} gün × ${p2(v.tam_puan)})`, deger: v.potansiyel, tip: "top" },
+    ...v.kayiplar.map(k => ({ ...k, deger: -k.kayip, tip: "kayip" })), { etiket: "Gerçekleşen puan", deger: v.gerceklesen, tip: "son" }] : [];
+  const W = 1200, rh = 34, L = 360, R = 80;
+  const H = satirlar.length * rh + 40;
+  const mx = Math.max(0.01, v?.potansiyel || 1);
+  const X = x => L + x / mx * (W - L - R);
+  let acc = 0;
+
+  return (
+    <section ref={ref} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 16, marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: "#1E293B" }}>AVB puan kaybının kaynağı · {v?.cluster || cluster} · {net}{v?.ay ? ` · ${AYLAR[v.ay - 1]} ${v.yil}` : ""}</div>
+          <div style={{ fontSize: 12, color: "#64748B" }}>Her düşük puanlı gün, o gün o cluster’da en çok {net === "LTE" ? "4G" : "3G"} data kaybettiren kesintiye bağlanır. Satıra tıklayınca o günün sahaları açılır.</div>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <select aria-label="Cluster" value={v?.cluster || cluster} onChange={e => setCluster(e.target.value)} style={{ padding: "4px 10px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
+            {(v?.clusterlar || []).map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+          {["2G-3G", "LTE"].map(n => (
+            <button key={n} type="button" onClick={() => setNet(n)} style={{ padding: "4px 12px", borderRadius: 6, border: "1px solid #E2E8F0", fontSize: 12, cursor: "pointer", background: net === n ? "#185FA5" : "#fff", color: net === n ? "#fff" : "#374151" }}>{n}</button>))}
+          <button type="button" onClick={png} style={{ padding: "4px 12px", borderRadius: 6, border: "1px solid #E2E8F0", fontSize: 12, cursor: "pointer", background: "#fff" }}>📷 PNG</button>
+        </div>
+      </div>
+      {!v ? <div style={{ color: "#94A3B8", fontSize: 12 }}>Yükleniyor...</div> : v.hata ? <div style={{ color: "#9B1C1C", fontSize: 12 }}>{v.hata}</div> : (
+        <>
+          <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Puan kaybı şelale grafiği" style={{ display: "block", fontFamily: "Inter, sans-serif" }}>
+            {[0, .25, .5, .75, 1].map(f => <g key={f}><line x1={X(mx * f)} x2={X(mx * f)} y1={6} y2={H - 26} stroke="#EEF2F6" /><text x={X(mx * f)} y={H - 8} textAnchor="middle" fontSize="11" fill="#556070">{p2(mx * f)}</text></g>)}
+            {satirlar.map((s, i) => {
+              const y = 8 + i * rh;
+              let a, b, c;
+              if (s.tip === "top") { a = 0; b = s.deger; c = "#0F766E"; acc = s.deger; }
+              else if (s.tip === "son") { a = 0; b = s.deger; c = "#0F172A"; }
+              else { a = acc + s.deger; b = acc; c = RENK[s.grup] || "#94A3B8"; acc += s.deger; }
+              const tik = s.tip === "kayip" && s.sahalar?.length;
+              return (
+                <g key={i} style={{ cursor: tik ? "pointer" : "default" }} onClick={() => tik && setAcik(acik === i ? null : i)}>
+                  <text x={L - 12} y={y + rh / 2 + 1} textAnchor="end" fontSize="12.5" fontWeight={s.tip === "kayip" ? 500 : 700} fill="#334155">{s.etiket}</text>
+                  <rect x={X(a)} y={y + 5} width={Math.max(2, X(b) - X(a))} height={rh - 12} rx="3" fill={c} />
+                  <text x={X(b) + 8} y={y + rh / 2 + 1} fontSize="12" fontWeight="700" fill={s.tip === "kayip" ? "#B91C1C" : "#0F172A"}>{s.tip === "kayip" ? "−" + p2(-s.deger) : p2(s.deger)}</text>
+                </g>);
+            })}
+          </svg>
+          {acik != null && satirlar[acik]?.sahalar?.length > 0 && (
+            <div style={{ fontSize: 12.5, background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "8px 12px" }}>
+              <b>{satirlar[acik].tarih}</b> · {satirlar[acik].kesinti} kesinti: {satirlar[acik].sahalar.join(", ")}</div>)}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "#334155" }}>
+            {Object.entries(RENK).map(([k, c]) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: c }} />{k}</span>)}
+          </div>
+          {v.ne_olurdu?.gunler?.length > 0 && (
+            <div style={{ background: "#F0F7FC", borderRadius: 8, padding: "10px 12px", fontSize: 13, color: "#0C4A6E" }}>
+              <b>Ne olurdu?</b> {v.ne_olurdu.gunler.map(t => t.slice(8, 10) + "." + t.slice(5, 7)).join(" ve ")} günlerindeki kayıp olmasaydı {v.cluster} puanı {p2(v.gerceklesen)} yerine <b>{p2(v.ne_olurdu.cluster_puan)}</b>
+              {v.ne_olurdu.bolge_final != null && <>, bölge final puanı {p2(v.bolge_final)} yerine <b>{p2(v.ne_olurdu.bolge_final)}</b> (katsayı {v.ne_olurdu.katsayi})</>} olurdu.
+            </div>)}
+        </>
+      )}
+    </section>
+  );
+}

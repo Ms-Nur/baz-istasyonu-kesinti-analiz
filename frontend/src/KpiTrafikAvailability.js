@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import KpiGunNot, { KpiBullet } from "./KpiGunNot";
 import { BOLGE } from "./config";
 
 const API = "";
@@ -1133,6 +1134,7 @@ export default function KpiTrafikAvailability({ rol }) {
 
       {kpiSekme === "grafikler" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
+          <KpiGunNot rol={rol} />
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <button onClick={kpiGrafiklerPngIndir} disabled={kpiGrafiklerPngIndiriliyor} style={kpiPngBtnStil(kpiGrafiklerPngIndiriliyor)}>
               {kpiGrafiklerPngIndiriliyor ? "Oluşturuluyor..." : "📷 4 Grafiği PNG İndir"}
@@ -1218,6 +1220,7 @@ export default function KpiTrafikAvailability({ rol }) {
 
       {kpiSekme === "aylik" && (
         <div>
+          <KpiBullet veri={kpiAylikMedian.veri} referansMap={referansMap} />
           <h3 style={kpiBaslikStil}>Aylık Median — 2G3G / LTE Traffic Availability</h3>
           <AylikMedianTablosu veri={kpiAylikMedian.veri} yillar={tabloYillar} />
         </div>

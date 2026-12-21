@@ -1,0 +1,264 @@
+// Akü Takip > Backup ihtiyaç analizi
+// Saha yük dosyası (Saha ID, Şehir, Yük Akımı, Model Adı, Akü Kapasitesi) + enerji kesintileri:
+// gitmesi gereken (teorik), gerçekleşen ve ihtiyaç duyulan backup; öneri (akü değişimi / kapasite artırımı / jeneratör).
+import { useState, useEffect, useCallback, useMemo } from "react";
+
+const authFetch = (url, options = {}) => {
+  const token = localStorage.getItem("token");
+  const headers = { Authorization: `Bearer ${token}` };
+  if (!(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+  return fetch(url, { ...options, headers: { ...headers, ...options.headers } });
+};
+
+const ONERI = {
+  "Jeneratör": { fg: "#7F1D1D", bg: "#FDECEC" },
+  "Akü değişimi": { fg: "#B91C1C", bg: "#FDECEC" },
+  "Kapasite artırımı": { fg: "#B45309", bg: "#FEF3E2" },
+  "İzle": { fg: "#1D4ED8", bg: "#E8EFFD" },
+  "Yeterli": { fg: "#0F766E", bg: "#E6F4F1" },
+};
+const sayi = (v, d = 0) => (v == null ? "—" : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+
+const kart = { background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: 18, display: "flex", flexDirection: "column", gap: 12, minWidth: 0 };
+const baslik = { margin: 0, fontSize: 15, fontWeight: 600, color: "#0F172A" };
+const alt = { margin: 0, fontSize: 12.5, color: "#556070", lineHeight: 1.5 };
+const th = { textAlign: "left", fontSize: 11, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".04em", padding: "9px 10px", background: "#F8FAFC", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" };
+const td = { padding: "8px 10px", borderBottom: "1px solid #EEF2F6", fontSize: 12.5, color: "#0F172A", verticalAlign: "top" };
+const n = { textAlign: "right", fontVariantNumeric: "tabular-nums" };
+
+function Etiket({ ad }) {
+  const r = ONERI[ad] || ONERI["İzle"];
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 22, padding: "0 9px", borderRadius: 999, background: r.bg, color: r.fg, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}>
+      <span style={{ width: 6, height: 6, borderRadius: "50%", background: r.fg }} />{ad}
+    </span>
+  );
+}
+
+function Kutucuk({ etiket, deger, birim, alt: a, renk }) {
+  return (
+    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
+      <span style={{ fontSize: 11.5, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".05em" }}>{etiket}</span>
+      <span style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 28, fontWeight: 600, color: renk || "#0F172A" }}>{deger}
+        {birim && <span style={{ fontSize: 14, color: "#556070", marginLeft: 4 }}>{birim}</span>}</span>
+      <span style={{ fontSize: 12, color: "#556070" }}>{a}</span>
+    </div>
+  );
+}
+
+function Matris({ m }) {
+  if (!m) return null;
+  const mx = Math.max(1, ...m.degerler.flat());
+  const ton = (v) => {
+    if (!v) return ["#F8FAFC", "#64748B"];
+    const q = v / mx;
+    return q > 0.75 ? ["#7F1D1D", "#fff"] : q > 0.5 ? ["#B91C1C", "#fff"] : q > 0.25 ? ["#F08A80", "#0F172A"] : ["#FBD5D0", "#0F172A"];
+  };
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 2, minWidth: 520 }}>
+        <thead><tr>
+          <th style={{ ...th, background: "transparent", border: 0 }}>Açık (dk) ↓ · Backup (dk) →</th>
+          {m.backup.map(b => <th key={b} style={{ ...th, background: "transparent", border: 0, textAlign: "center" }}>{b}</th>)}
+        </tr></thead>
+        <tbody>
+          {m.acik.map((a, i) => (
+            <tr key={a}>
+              <th scope="row" style={{ ...td, fontWeight: 600, border: 0 }}>{a}</th>
+              {m.degerler[i].map((v, j) => {
+                const [bg, fg] = ton(v);
+                return <td key={j} style={{ background: bg, color: fg, textAlign: "center", fontSize: 12.5, fontWeight: 600, padding: "9px 4px", borderRadius: 4 }}>{v}</td>;
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Egri({ egri }) {
+  if (!egri?.length) return null;
+  const W = 620, H = 260, L = 48, R = 14, T = 12, B = 30;
+  const X = i => L + i * (W - L - R) / (egri.length - 1);
+  const Y = v => T + (1 - v / 100) * (H - T - B);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Ek backup ile önlenebilir kesinti oranı" style={{ display: "block", fontFamily: "Inter, sans-serif" }}>
+      {[0, 25, 50, 75, 100].map(t => (
+        <g key={t}><line x1={L} x2={W - R} y1={Y(t)} y2={Y(t)} stroke="#EEF2F6" /><text x={L - 8} y={Y(t) + 4} textAnchor="end" fontSize="11" fill="#556070">%{t}</text></g>
+      ))}
+      {egri.map((e, i) => <text key={i} x={X(i)} y={H - 10} textAnchor="middle" fontSize="11" fill="#556070">+{e.ek_dk}</text>)}
+      <polyline points={egri.map((e, i) => `${X(i)},${Y(e.pay)}`).join(" ")} fill="none" stroke="#0369A1" strokeWidth="3" strokeLinejoin="round" />
+      {egri.map((e, i) => <circle key={i} cx={X(i)} cy={Y(e.pay)} r="3.5" fill="#0369A1"><title>+{e.ek_dk} dk: %{sayi(e.pay, 1)}</title></circle>)}
+    </svg>
+  );
+}
+
+export default function BackupIhtiyac({ rol }) {
+  const [durum, setDurum] = useState(null);
+  const [veri, setVeri] = useState(null);
+  const [yukleniyor, setYukleniyor] = useState(false);
+  const [il, setIl] = useState("");
+  const [filtre, setFiltre] = useState("Tümü");
+  const [ara, setAra] = useState("");
+  const [goster, setGoster] = useState(50);
+  const [dosya, setDosya] = useState(null);
+  const [inputKey, setInputKey] = useState(0);
+  const [mesaj, setMesaj] = useState("");
+  const [gonderiliyor, setGonderiliyor] = useState(false);
+  const yetkili = rol === "yetkili" || rol === "admin";
+
+  const getir = useCallback(async () => {
+    setYukleniyor(true);
+    try {
+      const d = await (await authFetch("/aku/yuk-durum")).json();
+      setDurum(d);
+      const r = await (await authFetch(`/aku/backup-ihtiyac${il ? `?il=${encodeURIComponent(il)}` : ""}`)).json();
+      setVeri(r);
+    } catch (e) { setVeri({ hata: String(e) }); }
+    setYukleniyor(false);
+  }, [il]);
+  useEffect(() => { getir(); }, [getir]);
+
+  const yukle = async () => {
+    if (!dosya) return;
+    setGonderiliyor(true); setMesaj("");
+    const fd = new FormData(); fd.append("yuk_dosya", dosya);
+    try {
+      const r = await (await authFetch("/aku/yuk-yukle", { method: "POST", body: fd })).json();
+      setMesaj(r.basarili ? `✓ Başarılı — İşlenen: ${r.islenen} · Eklenen: ${r.eklenen} · Güncellenen: ${r.guncellenen} (${r.dosya})` : `✗ ${r.hata}`);
+      if (r.basarili) { setDosya(null); setInputKey(k => k + 1); getir(); }
+    } catch (e) { setMesaj(`✗ ${e}`); }
+    setGonderiliyor(false);
+  };
+
+  const iller = useMemo(() => ["İL-A", "İL-B", "İL-C", "İL-D"], []);
+  const satirlar = useMemo(() => (veri?.satirlar || []).filter(s =>
+    (filtre === "Tümü" || s.oneri === filtre) && (!ara || s.site_id.includes(ara.trim().toUpperCase()))), [veri, filtre, ara]);
+  const p = veri?.parametre || { kullanilabilir: 0.8, saglik_esik: 0.6, pay_dk: 30, modul_ah: 100, jen_ah: 400 };
+  const sy = veri?.sayac || {};
+
+  const excelIndir = () => {
+    const bas = ["Saha", "İl", "Model", "Yük (A)", "Kapasite (Ah)", "Teorik (dk)", "Gerçekleşen (dk)", "Sağlık %", "İhtiyaç (dk)", "Gereken ek süre (dk)", "Eksik Ah", "Öneri", "Detay"];
+    const csv = [bas, ...satirlar.map(s => [s.site_id, s.il, s.model, s.yuk_akim, s.aku_kapasite, s.teorik, s.gercek, s.saglik, s.ihtiyac, s.ek_sure, s.eksik_ah, s.oneri, s.detay])]
+      .map(r => r.map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `Backup_ihtiyac_${il || "tum"}.csv`; a.click();
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: "Inter, system-ui, sans-serif" }}>
+      {/* Yük dosyası */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", background: "#F0F7FC", border: "1px solid #CFE3F2", borderRadius: 12, padding: "12px 14px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: "#0C4A6E" }}>Saha yük dosyası</span>
+          <span style={{ fontSize: 12.5, color: "#334155" }}>
+            {durum?.saha ? `${sayi(durum.saha)} saha · son güncelleme ${String(durum.son_guncelleme || "").slice(0, 16)}` : "Henüz yüklenmedi"}
+            {" · "}Kolonlar: Saha ID, Şehir, Yük Akımı (A), Model Adı, Akü Kapasitesi (Ah)
+          </span>
+          {mesaj && <span style={{ fontSize: 12.5, fontWeight: 600, color: mesaj.startsWith("✓") ? "#0F766E" : "#B91C1C" }}>{mesaj}</span>}
+        </div>
+        {yetkili && (
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <input key={inputKey} type="file" accept=".xlsx,.xls" aria-label="Yük dosyası seç" onChange={e => setDosya(e.target.files?.[0] || null)} style={{ fontSize: 12 }} />
+            <button type="button" onClick={yukle} disabled={!dosya || gonderiliyor}
+              style={{ height: 38, padding: "0 16px", borderRadius: 8, border: 0, background: dosya ? "#0369A1" : "#94A3B8", color: "#fff", fontWeight: 600, fontSize: 13, cursor: dosya ? "pointer" : "default" }}>
+              {gonderiliyor ? "Yükleniyor..." : "Yük dosyası yükle"}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {yukleniyor && !veri ? <div style={{ color: "#94A3B8", fontSize: 13 }}>Yükleniyor...</div>
+        : veri?.hata ? <div style={{ ...kart, color: "#7B4000", background: "#FFFBEB", borderColor: "#FCD34D" }}>{veri.hata}</div>
+        : veri && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+            <Kutucuk etiket="Akü değişimi" deger={sayi(sy["Akü değişimi"])} birim="saha" alt={`Sağlık %${Math.round(p.saglik_esik * 100)} altı`} renk="#B91C1C" />
+            <Kutucuk etiket="Kapasite artırımı" deger={sayi(sy["Kapasite artırımı"])} birim="saha" alt="Teorik backup ihtiyacın altında" renk="#B45309" />
+            <Kutucuk etiket="Jeneratör" deger={sayi(sy["Jeneratör"])} birim="saha" alt={`Eksik > ${p.jen_ah} Ah`} renk="#7F1D1D" />
+            <Kutucuk etiket="İzle / yeterli" deger={sayi((sy["İzle"] || 0) + (sy["Yeterli"] || 0))} birim="saha" alt="Kapasite yeterli" renk="#0F766E" />
+            <Kutucuk etiket="Medyan akü sağlığı" deger={veri.medyan_saglik != null ? `%${veri.medyan_saglik}` : "—"} alt="Gerçekleşen ÷ teorik" />
+          </div>
+
+          <section style={kart}>
+            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
+              <div><h2 style={baslik}>Backup ihtiyaç analizi</h2>
+                <p style={alt}>Yük dosyası + enerji kesintileri (geçiş noktası ve smallcell hariç). Sadece enerji kesintisi yaşamış ve yük bilgisi olan sahalar.</p></div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <select aria-label="İl" value={il} onChange={e => setIl(e.target.value)} style={{ height: 36, borderRadius: 8, border: "1px solid #CBD5E1", padding: "0 10px", fontSize: 13 }}>
+                  <option value="">Tüm iller</option>{iller.map(x => <option key={x} value={x}>{x}</option>)}
+                </select>
+                <input aria-label="Saha ara" placeholder="Saha ara" value={ara} onChange={e => setAra(e.target.value)} style={{ height: 36, width: 130, borderRadius: 8, border: "1px solid #CBD5E1", padding: "0 10px", fontSize: 13 }} />
+                <button type="button" onClick={excelIndir} style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", fontSize: 12.5, fontWeight: 500, cursor: "pointer" }}>Excel (CSV) indir</button>
+              </div>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 10, fontSize: 12.5, lineHeight: 1.5 }}>
+              {[["Gitmesi gereken (teorik)", `Akü kapasitesi (Ah) × ${String(p.kullanilabilir).replace(".", ",")} ÷ yük akımı (A) × 60`],
+                ["Gerçekleşen", "Son 3 enerji kesintisinin backup ortalaması (Akü Takip kuralı)"],
+                ["İhtiyaç", `Sahanın şebeke dönüş süresi medyanı (3’ten az olayda ilçe medyanı) + ${p.pay_dk} dk pay`],
+                ["Akü sağlığı", `Gerçekleşen ÷ teorik. %${Math.round(p.saglik_esik * 100)} altı → önce akü değişimi`]].map(([a, b]) => (
+                <div key={a} style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 10 }}><b style={{ color: "#0369A1" }}>{a}</b><br />{b}</div>
+              ))}
+            </div>
+            <p style={{ ...alt, color: "#334155" }}>
+              <b>Öneri kuralı:</b> sağlık &lt; %{Math.round(p.saglik_esik * 100)} → <b>akü değişimi</b> · teorik &lt; ihtiyaç → <b>kapasite artırımı</b> (eksik Ah = ek süre ÷ 60 × A ÷ {String(p.kullanilabilir).replace(".", ",")}, {p.modul_ah} Ah modüle yuvarlanır) · eksik &gt; {p.jen_ah} Ah → <b>jeneratör</b> · teorik yeterli ama gerçekleşen düşük → <b>izle</b>.
+            </p>
+            <div role="group" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {["Tümü", "Akü değişimi", "Kapasite artırımı", "Jeneratör", "İzle", "Yeterli"].map(f => (
+                <button key={f} type="button" onClick={() => { setFiltre(f); setGoster(50); }}
+                  style={{ height: 32, padding: "0 12px", borderRadius: 999, border: `1px solid ${filtre === f ? "#0369A1" : "#CBD5E1"}`, background: filtre === f ? "#0369A1" : "#fff", color: filtre === f ? "#fff" : "#334155", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>
+                  {f}{f !== "Tümü" && sy[f] != null ? ` (${sy[f]})` : ""}
+                </button>
+              ))}
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: 1100 }}>
+                <thead><tr>
+                  {[["Saha"], ["İl"], ["Model"], ["Yük (A)", 1], ["Kapasite (Ah)", 1], ["Teorik (dk)", 1], ["Gerçekleşen (dk)", 1], ["Sağlık", 1], ["İhtiyaç (dk)", 1], ["Gereken ek süre", 1], ["Öneri"]].map(([b, r]) => (
+                    <th key={b} scope="col" style={{ ...th, ...(r ? { textAlign: "right" } : {}) }}>{b}</th>))}
+                </tr></thead>
+                <tbody>
+                  {satirlar.slice(0, goster).map(s => (
+                    <tr key={s.site_id}>
+                      <td style={{ ...td, fontWeight: 700 }}>{s.site_id}</td>
+                      <td style={td}>{s.il}</td>
+                      <td style={{ ...td, color: "#334155" }}>{s.model}</td>
+                      <td style={{ ...td, ...n }}>{sayi(s.yuk_akim, 1)}</td>
+                      <td style={{ ...td, ...n }}>{sayi(s.aku_kapasite)}</td>
+                      <td style={{ ...td, ...n }}>{sayi(s.teorik)}</td>
+                      <td style={{ ...td, ...n, fontWeight: 700 }}>{sayi(s.gercek)}</td>
+                      <td style={{ ...td, ...n, fontWeight: 700, color: s.saglik < 60 ? "#B91C1C" : s.saglik < 80 ? "#B45309" : "#0F766E" }}>%{s.saglik}</td>
+                      <td style={{ ...td, ...n }}>{sayi(s.ihtiyac)}</td>
+                      <td style={{ ...td, ...n, fontWeight: 700 }}>{s.ek_sure ? `+${sayi(s.ek_sure)} dk` : "—"}</td>
+                      <td style={td}><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><Etiket ad={s.oneri} /><span style={{ fontSize: 12, color: "#334155" }}>{s.detay}</span></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: "#556070" }}>
+              <span>{sayi(Math.min(goster, satirlar.length))} / {sayi(satirlar.length)} saha</span>
+              {goster < satirlar.length && <button type="button" onClick={() => setGoster(g => g + 50)} style={{ height: 34, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", cursor: "pointer", fontSize: 12.5 }}>50 saha daha göster</button>}
+            </div>
+          </section>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
+            <section style={{ ...kart, flex: "64 1 620px" }}>
+              <div><h2 style={baslik}>Akü yetmeyen olaylar · backup × açık</h2>
+                <p style={alt}>Hücre: o backup aralığında akü bitip, şebeke gelene kadar o kadar dakika kesik kalınan olay sayısı (toplam {sayi(veri.matris?.olay)} olay). Açık = şebeke dönüşü − backup.</p></div>
+              <Matris m={veri.matris} />
+            </section>
+            <section style={{ ...kart, flex: "56 1 520px" }}>
+              <div><h2 style={baslik}>Ek backup → önlenebilir kesinti</h2>
+                <p style={alt}>Akü X dakika daha dayansaydı, yaşanan kesintilerin yüzde kaçı hiç olmazdı (yatay: eklenen dk).</p></div>
+              <Egri egri={veri.egri} />
+              <p style={alt}>Ör. 4 × 100 Ah lityum modül, 40 A yükte yaklaşık +8 saat sağlar (0,8 kullanılabilir kapasiteyle).</p>
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

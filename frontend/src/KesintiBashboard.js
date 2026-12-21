@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import DashEk, { UstKategoriDumbbell } from "./DashEk";
 import "leaflet/dist/leaflet.css";
 import IL_GEOJSON from "./ilGeoJSON";
 import ILCE_GEOJSON from "./ilceGeoJSON";
@@ -321,6 +322,7 @@ export default function KesintiBashboard({ rol, hedefSaha }) {
   const [clusterYillar, setClusterYillar] = useState([new Date().getFullYear()]);
   const [clusterYilListesiAcik, setClusterYilListesiAcik] = useState(false);
   const [clusterYillikVeri, setClusterYillikVeri] = useState(null);
+  const [ustGorunum, setUstGorunum] = useState("cubuk"); // "cubuk" | "dumbbell"
   const [ustKategoriCeyrek, setUstKategoriCeyrek] = useState([]); // boş = Tümü; çoklu seçim (örn [1,3] = Q1+Q3)
   const [ustKategoriCluster, setUstKategoriCluster] = useState("TUMU");
   const [ustKategoriOranVeri, setUstKategoriOranVeri] = useState(null);
@@ -1132,6 +1134,13 @@ const aySecimYapIlce = async (ay) => {
           <div ref={ustKategoriRef}>
           <div style={{ position: "relative", marginBottom: 6, minHeight: 24 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: "#334155", textAlign: "center" }}>Yıllara Göre Üst Kategori Kesinti Sayısı</div>
+            <div role="group" style={{ position: "absolute", top: 0, left: 0, display: "flex", padding: 2, background: "#E8ECF2", borderRadius: 8, gap: 2 }}>
+              {[["cubuk", "Çubuk"], ["dumbbell", "Dumbbell"]].map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setUstGorunum(k)}
+                  style={{ padding: "4px 10px", border: 0, borderRadius: 6, fontSize: 11.5, fontWeight: 600, cursor: "pointer",
+                    background: ustGorunum === k ? "#fff" : "transparent", color: ustGorunum === k ? "#0F172A" : "#64748B" }}>{l}</button>
+              ))}
+            </div>
             <div style={{ position: "absolute", top: 0, right: 0 }}>
               <button onClick={() => setClusterYilListesiAcik(!clusterYilListesiAcik)}
                 style={{ padding: "5px 12px", background: "#fff", border: "1px solid #E2E8F0", borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
@@ -1163,6 +1172,7 @@ const aySecimYapIlce = async (ay) => {
             // grubunda yıl bazlı çubuklar.
             // mod="ceyrek" (3+ Q seçili / Tümü dahil): X ekseni seçili Q'lar, kategori ayrımı
             // olmadan toplam, her Q'da yıl bazlı çubuklar.
+            if (ustGorunum === "dumbbell") return <UstKategoriDumbbell veri={ustKategoriYillikVeri} yillar={clusterYillar} renkler={YIL_RENK_PALETI} />;
             const mod = ustKategoriYillikVeri.mod || "kategori";
             const ceyrekler = ustKategoriYillikVeri.ceyrekler?.length ? ustKategoriYillikVeri.ceyrekler : [1, 2, 3, 4];
 
@@ -1903,6 +1913,10 @@ const aySecimYapIlce = async (ay) => {
       </div>
     </div>
   </div>
+)}
+
+{aktifSekme === "genel" && (
+  <DashEk yil={aktifYil} ceyrek={etkiCeyrek} png={pngIndir} mesgul={pngIndiriliyor} />
 )}
 
 {/* ETKİ ANALİZİ & ÖZET FORMAT — sadece Genel Bakış sekmesinde */}

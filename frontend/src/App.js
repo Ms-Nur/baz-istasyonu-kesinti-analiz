@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import AvbPuanKaybi from "./AvbPuanKaybi";
 import KesintiBashboard from "./KesintiBashboard";
 import KpiTrafikAvailability from "./KpiTrafikAvailability";
 import AkuTakip from "./AkuTakip";
@@ -1338,6 +1339,7 @@ function App() {
                   });
                 })()}
               </div>
+              <AvbPuanKaybi network={avbNetwork} />
 
               {Array.isArray(avbCeyrekVeri) && avbCeyrekVeri.length > 0 && (
                 <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px" }}>

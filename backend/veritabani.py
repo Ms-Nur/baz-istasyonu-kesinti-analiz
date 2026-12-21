@@ -437,11 +437,35 @@ def tablo_olustur():
         )
     """)
 
+    # Saha yük dosyası (Akü Takip > Backup ihtiyaç analizi). Dosya belirli aralıklarla
+    # yeniden yüklenir; dosyadaki sahalar güncellenir/eklenir, olmayanlar korunur.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS saha_yuk (
+            site_id TEXT PRIMARY KEY,
+            sehir TEXT,
+            yuk_akim REAL,
+            model TEXT,
+            aku_kapasite REAL,
+            guncelleme_tarihi TEXT
+        )
+    """)
+    # KPI Trafik Availability: düşüş günlerine eklenen kısa notlar (grafik ve PNG'de görünür)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS kpi_gun_notlar (
+            id SERIAL PRIMARY KEY,
+            tarih TEXT NOT NULL,
+            teknoloji TEXT NOT NULL,
+            not_metni TEXT NOT NULL,
+            ekleyen TEXT,
+            olusturma_tarihi TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
     conn.commit()
     conn.close()
     print("Tablolar hazır: kesintiler, avb_ham, bolge_ozet, cluster_ozet, cluster_ariza_notlar, "
           "saha_durumu_override, yansimayan_sahalar, kpi_trafik, kpi_referans, kullanicilar, "
-          "aku_notlar, sicaklik_notlar, manuel_sahalar, referans_dosya, cluster_kayip_dosya, revize_yukle_is")
+          "aku_notlar, sicaklik_notlar, manuel_sahalar, referans_dosya, cluster_kayip_dosya, revize_yukle_is, saha_yuk, kpi_gun_notlar")
 
 
 if __name__ == '__main__':

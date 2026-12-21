@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, Fragment } from "react";
+import BackupIhtiyac from "./BackupIhtiyac";
 
 const API = "";
 const authFetch = (url, options = {}) => {
@@ -768,7 +769,7 @@ export default function AkuTakip({ rol, hedefSaha }) {
           <span style={{ fontWeight: 400, fontSize: 11, color: "#94A3B8", marginLeft: 8 }}></span>
         </div>
         <div style={{ display: "flex", gap: 6 }}>
-          {[["akutakip", "Akü Takip"], ["genelbackup", "Genel Saha Backup Durumları"]].map(([key, label]) => (
+          {[["akutakip", "Akü Takip"], ["genelbackup", "Genel Saha Backup Durumları"], ["ihtiyac", "Backup İhtiyaç Analizi"]].map(([key, label]) => (
             <button key={key} onClick={() => setAktifSekme(key)}
               style={{ padding: "6px 14px", borderRadius: 6, border: "1px solid #E2E8F0", cursor: "pointer", fontSize: 12,
                 background: aktifSekme === key ? "#185FA5" : "#fff", color: aktifSekme === key ? "#fff" : "#64748B" }}>
@@ -781,7 +782,9 @@ export default function AkuTakip({ rol, hedefSaha }) {
       {hedefNot && aktifSekme === "genelbackup" && (
         <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A", borderRadius: 8, padding: "8px 12px", fontSize: 12, marginBottom: 12 }}>ℹ️ {hedefNot}</div>
       )}
-      {aktifSekme === "genelbackup" ? (
+      {aktifSekme === "ihtiyac" ? (
+        <BackupIhtiyac rol={rol} />
+      ) : aktifSekme === "genelbackup" ? (
         <>
           <SahaDurumuOzetTablosu yenilemeId={backupYenilemeId} />
           <GenelSahaBackupDurumlari rol={rol} hedefSaha={hedefSaha} onVeriDegisti={() => setBackupYenilemeId(v => v + 1)} />

@@ -4975,6 +4975,249 @@ def saha_ozet(site_id: str, token_data = Depends(rol_kontrol("goruntuleyen"))):
 
 # React build EN SONDA bağlanır: "/" mount'u kendisinden sonra tanımlanan tüm
 # endpoint'leri gölgeler (ör. /analitik/*), bu yüzden dosyanın en altında kalmalı.
+# ======================================================================
+# EK ANALİZLER (Analiz Dashboard + Akü backup ihtiyaç) — analitik/ek_analiz.py
+# ======================================================================
+from analitik import ek_analiz as _ek
+
+
+def _ek_kesinti_oku(yil: int = None, ceyrek: int = 0, il: str = None, tum_yillar: bool = False):
+    conn = baglanti_olustur()
+    sql = ("SELECT site_id, tarih, il, ilce, cluster, ay, yil, kesinti_baslangic, kesinti_sure_saat, backup, "
+           "problem_turu, kok_sebep, ust_kirilim, alt_kirilim, reason_yeni_format, data3g, data4g FROM kesintiler")
+    params = ()
+    if not tum_yillar:
+        sql += " WHERE yil=?"
+        params = (yil if yil is not None else _guncel_yil(),)
+    df = df_oku(sql, conn, params=params)
+    conn.close()
+    if ceyrek in CEYREK_AYLAR:
+        df = df[df['ay'].isin(CEYREK_AYLAR[ceyrek])]
+    if il:
+        df = df[df['il'] == il]
+    return df
+
+
+@app.get("/dashboard/saat-gun")
+def dashboard_saat_gun(yil: int = None, ceyrek: int = 0, il: str = None, mod: str = 'baslangic', kapsam: str = 'enerji',
+                       token_data=Depends(rol_kontrol("goruntuleyen"))):
+    try:
+        return _ek.saat_gun(_ek_kesinti_oku(yil, ceyrek, il), mod, kapsam == 'enerji')
+    except Exception as e:
+        return {"hata": str(e)}
+
+
+@app.get("/dashboard/mttr-mtbf")
+def dashboard_mttr_mtbf(yil: int = None, ceyrek: int = 0, il: str = None, grup: str = 'kok',
+                        token_data=Depends(rol_kontrol("goruntuleyen"))):
+    try:
+        return {"satirlar": _ek.mttr_mtbf(_ek_kesinti_oku(yil, ceyrek, il), grup)}
+    except Exception as e:
+        return {"hata": str(e)}
+
+
+@app.get("/dashboard/kutu")
+def dashboard_kutu(yil: int = None, ceyrek: int = 0, il: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    try:
+        return {"satirlar": _ek.kutu(_ek_kesinti_oku(yil, ceyrek, il))}
+    except Exception as e:
+        return {"hata": str(e)}
+
+
+@app.get("/dashboard/pareto")
+def dashboard_pareto(yil: int = None, ceyrek: int = 0, il: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    try:
+        return _ek.pareto(_ek_kesinti_oku(yil, ceyrek, il))
+    except Exception as e:
+        return {"hata": str(e)}
+
+
+@app.post("/aku/yuk-yukle")
+async def aku_yuk_yukle(yuk_dosya: UploadFile = File(...), token_data=Depends(rol_kontrol("yetkili"))):
+    gecici = f"data/_gelen_yuk_{os.path.basename(yuk_dosya.filename or 'yuk.xlsx')}"
+    with open(gecici, "wb") as f:
+        shutil.copyfileobj(yuk_dosya.file, f)
+    try:
+        df = _ek.yuk_dosyasi_oku(gecici)
+        simdi = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        conn = baglanti_olustur()
+        c = conn.cursor()
+        c.execute("SELECT site_id FROM saha_yuk")
+        mevcut = {r['site_id'] for r in c.fetchall()}
+        satirlar = [(r.site_id, r.sehir, None if pd.isna(r.yuk_akim) else float(r.yuk_akim), str(r.model),
+                     None if pd.isna(r.aku_kapasite) else float(r.aku_kapasite), simdi) for r in df.itertuples()]
+        c.executemany("""INSERT INTO saha_yuk (site_id, sehir, yuk_akim, model, aku_kapasite, guncelleme_tarihi)
+                         VALUES (?, ?, ?, ?, ?, ?)
+                         ON CONFLICT (site_id) DO UPDATE SET sehir=EXCLUDED.sehir, yuk_akim=EXCLUDED.yuk_akim,
+                         model=EXCLUDED.model, aku_kapasite=EXCLUDED.aku_kapasite, guncelleme_tarihi=EXCLUDED.guncelleme_tarihi""",
+                      satirlar)
+        conn.commit()
+        conn.close()
+        yeni = sum(1 for r in satirlar if r[0] not in mevcut)
+        return {"basarili": True, "islenen": len(satirlar), "eklenen": yeni, "guncellenen": len(satirlar) - yeni,
+                "dosya": yuk_dosya.filename}
+    except Exception as e:
+        return {"basarili": False, "hata": str(e)}
+    finally:
+        try:
+            os.remove(gecici)
+        except OSError:
+            pass
+
+
+@app.get("/aku/yuk-durum")
+def aku_yuk_durum(token_data=Depends(rol_kontrol("goruntuleyen"))):
+    conn = baglanti_olustur()
+    c = conn.cursor()
+    c.execute("SELECT COUNT(*) AS adet, MAX(guncelleme_tarihi) AS son FROM saha_yuk")
+    r = c.fetchone()
+    conn.close()
+    return {"saha": r['adet'], "son_guncelleme": r['son']}
+
+
+@app.get("/aku/backup-ihtiyac")
+def aku_backup_ihtiyac(il: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    try:
+        conn = baglanti_olustur()
+        yuk = df_oku("SELECT site_id, sehir, yuk_akim, model, aku_kapasite FROM saha_yuk", conn)
+        conn.close()
+        if yuk.empty:
+            return {"hata": "Saha yük dosyası henüz yüklenmedi."}
+        return _ek.backup_ihtiyac(_ek_kesinti_oku(tum_yillar=True), yuk, il or None)
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
+# ======================================================================
+# KPI GÜN DETAYI VE NOTLARI
+# ======================================================================
+@app.get("/kpi/gunluk-son")
+def kpi_gunluk_son(bolge: str = BOLGE, gun: int = 45, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Son N günün 2G3G/LTE availability serisi (veri olan son güne kadar) + yılın referansı."""
+    bolge = bolge.strip().upper()
+    conn = baglanti_olustur()
+    df = df_oku("SELECT tarih, yil, kpi_2g3g, kpi_lte FROM kpi_trafik WHERE bolge=? AND kpi_2g3g IS NOT NULL ORDER BY tarih DESC LIMIT ?",
+                conn, params=[bolge, int(max(7, min(gun, 370)))])
+    ref = df_oku("SELECT metrik, yil, referans_deger FROM kpi_referans WHERE bolge=?", conn, params=[bolge])
+    conn.close()
+    df = df.sort_values('tarih')
+    referans = {}
+    for _, r in ref.iterrows():
+        referans.setdefault(r['metrik'], {})[str(int(r['yil']))] = r['referans_deger']
+    seri = [{"tarih": r['tarih'], "yil": int(r['yil']),
+             "kpi_2g3g": None if pd.isna(r['kpi_2g3g']) else round(float(r['kpi_2g3g']), 4),
+             "kpi_lte": None if pd.isna(r['kpi_lte']) else round(float(r['kpi_lte']), 4)} for _, r in df.iterrows()]
+    return {"seri": seri, "referans": referans}
+
+
+@app.get("/kpi/gun-detay")
+def kpi_gun_detay(tarih: str, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Bir günün 3G ve 4G data lost trafik kırılımı (reason bazında) + en çok etkileyen sahalar."""
+    conn = baglanti_olustur()
+    df = df_oku("SELECT site_id, il, ilce, reason_yeni_format, alt_kirilim, data3g, data4g, kesinti_sure_saat "
+                "FROM kesintiler WHERE tarih=?", conn, params=[tarih])
+    conn.close()
+    if df.empty:
+        return {"tarih": tarih, "k3": [], "k4": [], "sahalar": [], "kesinti": 0}
+    for k in ('data3g', 'data4g'):
+        df[k] = pd.to_numeric(df[k], errors='coerce').fillna(0)
+    def kirilim(kol):
+        t = df[kol].sum()
+        g = df.groupby('reason_yeni_format').agg(d=(kol, 'sum'), saha=('site_id', 'nunique')).sort_values('d', ascending=False)
+        return [{"ad": a, "pay": round(float(r['d'] / t * 100), 1) if t else 0, "saha": int(r['saha'])} for a, r in g.iterrows() if r['d'] > 0]
+    df['top'] = df['data3g'] + df['data4g']
+    sahalar = df.sort_values('top', ascending=False).head(5)
+    return {"tarih": tarih, "kesinti": int(len(df)), "k3": kirilim('data3g'), "k4": kirilim('data4g'),
+            "sahalar": [{"site_id": r['site_id'], "il": r['il'], "ilce": r['ilce'], "sebep": r['reason_yeni_format']} for _, r in sahalar.iterrows()]}
+
+
+@app.get("/kpi/gun-notlar")
+def kpi_gun_notlar(baslangic: str = None, bitis: str = None, teknoloji: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    conn = baglanti_olustur()
+    sql, par = "SELECT id, tarih, teknoloji, not_metni, ekleyen, olusturma_tarihi FROM kpi_gun_notlar WHERE 1=1", []
+    if baslangic:
+        sql += " AND tarih >= ?"; par.append(baslangic)
+    if bitis:
+        sql += " AND tarih <= ?"; par.append(bitis)
+    if teknoloji:
+        sql += " AND teknoloji = ?"; par.append(teknoloji)
+    df = df_oku(sql + " ORDER BY tarih, id", conn, params=par)
+    conn.close()
+    return {"notlar": df.to_dict('records')}
+
+
+@app.post("/kpi/gun-not")
+def kpi_gun_not_ekle(data: dict, token_data=Depends(rol_kontrol("yetkili"))):
+    metin = str(data.get('not_metni', '')).strip()[:120]
+    tarih = str(data.get('tarih', '')).strip()[:10]
+    tek = str(data.get('teknoloji', '2g3g')).strip().lower()
+    if not metin or len(tarih) != 10 or tek not in ('2g3g', 'lte'):
+        return {"basarili": False, "hata": "Tarih, teknoloji (2g3g/lte) ve not metni gerekli."}
+    conn = baglanti_olustur()
+    c = conn.cursor()
+    c.execute("INSERT INTO kpi_gun_notlar (tarih, teknoloji, not_metni, ekleyen, olusturma_tarihi) VALUES (?, ?, ?, ?, ?)",
+              (tarih, tek, metin, token_data.get('sub') if isinstance(token_data, dict) else None,
+               datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
+    conn.commit()
+    conn.close()
+    return {"basarili": True}
+
+
+@app.delete("/kpi/gun-not/{not_id}")
+def kpi_gun_not_sil(not_id: int, token_data=Depends(rol_kontrol("yetkili"))):
+    conn = baglanti_olustur()
+    c = conn.cursor()
+    c.execute("DELETE FROM kpi_gun_notlar WHERE id=?", (not_id,))
+    conn.commit()
+    conn.close()
+    return {"basarili": True}
+
+
+@app.get("/avb/puan-kaybi")
+def avb_puan_kaybi_ep(cluster: str = None, network: str = '2G-3G', yil: int = None, ay: int = None,
+                      token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """AVB puan kaybının kaynağı: cluster'ın ay içinde kaybettiği günlük puanları o günün kesintilerine bağlar."""
+    try:
+        conn = baglanti_olustur()
+        if not yil or not ay:
+            son = df_oku("SELECT MAX(tarih) AS t FROM avb_ham WHERE bolge=?", conn, params=[BOLGE])['t'].iloc[0]
+            if not son:
+                conn.close()
+                return {"hata": "AVB verisi yok."}
+            yil, ay = int(str(son)[:4]), int(str(son)[5:7])
+        bas = f"{yil}-{ay:02d}-01"
+        bit = f"{yil + (ay == 12)}-{(ay % 12) + 1:02d}-01"
+        avb = df_oku("SELECT tarih, cluster, network, gunluk_kazanilan_puan FROM avb_ham WHERE bolge=? AND tarih>=? AND tarih<?",
+                     conn, params=[BOLGE, bas, bit])
+        kes = df_oku("SELECT tarih, site_id, cluster_dagilimi, reason_yeni_format, ust_kirilim, kesinti_sure_saat, data3g, data4g "
+                     "FROM kesintiler WHERE tarih>=? AND tarih<?", conn, params=[bas, bit])
+        co = df_oku("SELECT rapor_tarihi, cluster, cluster_katsayisi FROM cluster_ozet WHERE bolge=? AND network=?", conn, params=[BOLGE, network])
+        bo = df_oku("SELECT rapor_tarihi, aylik_final_puan FROM bolge_ozet WHERE bolge=? AND network=?", conn, params=[BOLGE, network])
+        conn.close()
+        cluster_listesi = sorted(avb['cluster'].dropna().unique().tolist())
+        if not cluster_listesi:
+            return {"hata": "Bu ay için AVB verisi yok.", "yil": yil, "ay": ay}
+        cluster = cluster if cluster in cluster_listesi else cluster_listesi[0]
+
+        def ay_raporu(df):
+            if df.empty:
+                return df
+            d = df.copy()
+            d['rt'] = pd.to_datetime(d['rapor_tarihi'], format='%d-%m-%Y', errors='coerce') - pd.Timedelta(days=1)
+            d = d[(d['rt'].dt.year == yil) & (d['rt'].dt.month == ay)]
+            return d[d['rt'] == d['rt'].max()] if not d.empty else d
+        co_ay, bo_ay = ay_raporu(co), ay_raporu(bo)
+        katsayi = {r['cluster']: float(r['cluster_katsayisi']) for _, r in co_ay.iterrows()} if not co_ay.empty else None
+        final = float(bo_ay['aylik_final_puan'].iloc[0]) if not bo_ay.empty else None
+        sonuc = _ek.avb_puan_kaybi(avb, kes, cluster, network, katsayi, final)
+        sonuc.update({"yil": yil, "ay": ay, "clusterlar": cluster_listesi})
+        return sonuc
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
 from fastapi.staticfiles import StaticFiles
 
 if os.path.isdir("static"):  # Docker imajında React build buraya kopyalanır
