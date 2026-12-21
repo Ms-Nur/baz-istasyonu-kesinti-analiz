@@ -225,8 +225,9 @@ def _sure_dk(bas, bit):
 
 def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict:
     d = kes[aku_enerji_maskesi(kes)].copy()
-    # Akü Takip kuralıyla aynı: backup 0 (akü hiç dayanmadı) da sayılır; boş backup 0 kabul edilir
-    d['bkp'] = d['backup'].map(backup_dakika).fillna(0)
+    # Backup 00:00 (akü hiç dayanmadı) sayılır; boş backup'lı kayıt (olmaması gerekir) hesaba girmez
+    d['bkp'] = d['backup'].map(backup_dakika)
+    d = d[d['bkp'].notna()].copy()
     d['sure_dk'] = pd.to_numeric(d['kesinti_sure_saat'], errors='coerce').fillna(0) * 60
     # Şebeke dönüş süresi = backup + sahanın kesik kaldığı süre (her kayıtta ikisi de var;
     # geçmiş verilerde mains bitiş saati olmadığı için mains saatleri kullanılmaz)
