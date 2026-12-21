@@ -120,7 +120,8 @@ function MttrMtbf({ q, png, mesgul }) {
             <thead><tr><th style={th}>{grup === "kok" ? "Kök sebep" : "Cluster"}</th><th style={{ ...th, ...nr }}>Kesinti</th><th style={{ ...th, ...nr }}>MTTR (sa)</th><th style={{ ...th, ...nr }}>Medyan (sa)</th><th style={{ ...th, ...nr }}>MTBF (gün)</th>{grup === "kok" && <th style={th}>En kötü cluster</th>}</tr></thead>
             <tbody>{v.satirlar.map(s => (
               <tr key={s.ad}>
-                <td style={{ ...td, fontWeight: 600 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{grup === "kok" && <span style={{ width: 10, height: 10, borderRadius: 2, background: KOK_RENK[s.ad] || "#94A3B8" }} />}{s.ad}</span></td>
+                <td style={{ ...td, fontWeight: 600 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{grup === "kok" && <span style={{ width: 10, height: 10, borderRadius: 2, background: KOK_RENK[s.ad] || "#94A3B8" }} />}{s.ad}
+                  {grup === "kok" && s.ad === "Diğer" && v.diger_kapsam?.length > 0 && <span style={{ fontWeight: 400, fontSize: 11.5, color: "#556070" }}>({v.diger_kapsam.join(", ")})</span>}</span></td>
                 <td style={{ ...td, ...nr }}>{sayi(s.adet)}</td>
                 <td style={{ ...td, ...nr, fontWeight: 700 }}>{sayi(s.mttr, 2)}</td>
                 <td style={{ ...td, ...nr }}>{sayi(s.medyan, 2)}</td>
@@ -142,7 +143,7 @@ function Kutu({ q, png, mesgul }) {
   const satirlar = v?.satirlar || [];
   const mx = Math.max(1, ...satirlar.map(s => Math.max(s.max, ...(s.aykiri.length ? [s.aykiri[0]] : [0]))));
   const ust = Math.ceil(mx / 2) * 2;
-  const W = 1200, H = 44 + satirlar.length * 46, L = 120, R = 24;
+  const W = 1200, H = 44 + satirlar.length * 46, L = 190, R = 24;
   const X = x => L + x / ust * (W - L - R);
   const ticks = Array.from({ length: 5 }, (_, i) => Math.round(ust / 4 * i * 10) / 10);
   return (
@@ -167,7 +168,8 @@ function Kutu({ q, png, mesgul }) {
             return (
               <g key={s.ad}>
                 <title>{`${s.ad}: medyan ${sayi(s.medyan, 1)} sa · ortadaki %50 ${sayi(s.q1, 1)}–${sayi(s.q3, 1)} sa · en kısa ${sayi(s.min, 1)}, en uzun ${sayi(s.max, 1)} sa (aykırılar hariç) · ${s.aykiri_sayi} aykırı · ${s.adet} kesinti`}</title>
-                <text x={L - 12} y={y + 4} textAnchor="end" fontSize="12.5" fontWeight="600" fill="#334155">{s.ad}</text>
+                <text x={L - 12} y={y + (s.ad === "Diğer" && v.diger_kapsam?.length ? 0 : 4)} textAnchor="end" fontSize="12.5" fontWeight="600" fill="#334155">{s.ad}</text>
+                {s.ad === "Diğer" && v.diger_kapsam?.length > 0 && <text x={L - 12} y={y + 15} textAnchor="end" fontSize="10" fill="#556070">({v.diger_kapsam.join(", ").slice(0, 30)})</text>}
                 <line x1={X(s.min)} x2={X(s.max)} y1={y} y2={y} stroke={c} strokeWidth="1.5" />
                 <rect x={X(s.q1)} y={y - 10} width={Math.max(2, X(s.q3) - X(s.q1))} height="20" rx="3" fill={c} fillOpacity=".22" stroke={c} strokeWidth="1.5" />
                 <line x1={X(s.medyan)} x2={X(s.medyan)} y1={y - 10} y2={y + 10} stroke={c} strokeWidth="3" />
@@ -178,6 +180,7 @@ function Kutu({ q, png, mesgul }) {
           })}
         </svg>
       )}
+      {v?.diger_kapsam?.length > 0 && <p style={{ ...altS, color: "#334155" }}><b>Diğer</b> grubu: {v.diger_kapsam.join(", ")} üst kırılımlarını kapsar.</p>}
       {satirlar.length > 0 && <Damga metin={donemEtiketi} />}
     </Kart>
   );
@@ -204,6 +207,10 @@ function Pareto({ q, png, mesgul, onSahaSec }) {
   return (
     <Kart refEl={ref} baslik="Pareto · sahalara göre kesinti yoğunluğu" alt={`Kesintilerin %50’si ilk ${k} sahadan geliyor (${sayi(v?.saha_sayisi)} sahadan; %${sayi(k / nn * 100, 0)}). Bakım önceliği buradan başlar.`}
       sag={<><button type="button" onClick={() => setListe(x => !x)} style={{ height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid #0369A1", background: "#fff", color: "#0369A1", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>{liste ? "Listeyi gizle" : `Bu ${k} sahayı listele`}</button>
+        <button type="button" onClick={async () => {
+          const r = await authFetch(`/dashboard/pareto-excel?${q}`);
+          const b = await r.blob(); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `Pareto_sahalar_${donemEtiketi.replace(/ · /g, "_")}.xlsx`; a.click();
+        }} style={{ height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", fontSize: 12, cursor: "pointer" }}>⬇ Excel</button>
         <PngBtn onClick={() => png(ref, "Pareto.png", "pareto")} mesgul={mesgul === "pareto"} /></>}>
       <Yukleniyor v={v} />
       {dag.length > 0 && (
@@ -286,16 +293,17 @@ export function UstKategoriDumbbell({ veri, yillar, renkler }) {
     Object.entries(veri.kesinti_sayisi).forEach(([kat, qv]) => ceyrekler.forEach((q, i) => satirlar.push({ grup: i === 0 ? kat : "", alt: `Q${q}`, d: qv[`Q${q}`] || {} })));
   }
   const W = 1100, rh = 26, L = 200, R = 120;
-  const H = 30 + satirlar.length * rh + 26;
+  const H = 40 + satirlar.length * rh + 26;
   const mx = Math.max(1, ...satirlar.flatMap(s => yillar.map(y => s.d[y] || 0)));
   const X = v => L + v / mx * (W - L - R);
   const ilk = yillar[yillar.length - 2], son = yillar[yillar.length - 1];
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Yıllara göre üst kategori, dumbbell" style={{ display: "block", fontFamily: "Inter, sans-serif" }}>
-      {[0, .25, .5, .75, 1].map(f => <g key={f}><line x1={X(mx * f)} x2={X(mx * f)} y1={22} y2={H - 22} stroke="#EEF2F6" /><text x={X(mx * f)} y={H - 6} textAnchor="middle" fontSize="11" fill="#556070">{Math.round(mx * f)}</text></g>)}
+      {[0, .25, .5, .75, 1].map(f => <g key={f}><line x1={X(mx * f)} x2={X(mx * f)} y1={30} y2={H - 22} stroke="#EEF2F6" /><text x={X(mx * f)} y={H - 6} textAnchor="middle" fontSize="11" fill="#556070">{Math.round(mx * f)}</text></g>)}
       {ilk && <text x={W - R + 10} y={16} fontSize="11" fontWeight="600" fill="#556070">{ilk} → {son}</text>}
+      {yillar.map((yy, j) => <g key={"lj" + yy}><circle cx={8 + j * 70} cy={11} r="5.5" fill={renkler[j % renkler.length]} /><text x={18 + j * 70} y={15} fontSize="12" fontWeight="600" fill="#334155">{yy}</text></g>)}
       {satirlar.map((s, i) => {
-        const y = 32 + i * rh;
+        const y = 42 + i * rh;
         const vals = yillar.map(yy => s.d[yy] || 0);
         const d = ilk ? (s.d[son] || 0) - (s.d[ilk] || 0) : 0;
         const pc = ilk && s.d[ilk] ? d / s.d[ilk] * 100 : 0;

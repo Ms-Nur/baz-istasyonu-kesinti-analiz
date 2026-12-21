@@ -40,7 +40,10 @@ export default function KpiGunNot({ rol }) {
   const [taslak, setTaslak] = useState("");
   const [goster, setGoster] = useState(true);
   const [pngMesgul, setPngMesgul] = useState(false);
+  const [konum, setKonum] = useState({});        // { tarih: {dx, dy} } — not kutusunun noktaya göre yeri (%)
+  const [surukle, setSurukle] = useState(null);  // { tarih, x0, y0, dx0, dy0 }
   const ref = useRef(null);
+  const alanRef = useRef(null);
   const yetkili = rol === "yetkili" || rol === "admin";
 
   useEffect(() => { authFetch("/kpi/gunluk-son?gun=45").then(r => r.json()).then(setVeri).catch(() => setVeri({ seri: [] })); }, []);
@@ -48,7 +51,12 @@ export default function KpiGunNot({ rol }) {
   const notlariGetir = useCallback(() => {
     if (!seri.length) return;
     authFetch(`/kpi/gun-notlar?teknoloji=${tek}&baslangic=${seri[0].tarih}&bitis=${seri[seri.length - 1].tarih}`)
-      .then(r => r.json()).then(d => setNotlar(d.notlar || [])).catch(() => {});
+      .then(r => r.json()).then(d => {
+        setNotlar(d.notlar || []);
+        const k = {};
+        Object.entries(d.konum || {}).forEach(([a, v]) => { const [t, tk] = a.split("|"); if (tk === tek) k[t] = v; });
+        setKonum(k);
+      }).catch(() => {});
   }, [tek, veri]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { notlariGetir(); }, [notlariGetir]);
 
@@ -97,7 +105,7 @@ export default function KpiGunNot({ rol }) {
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{tek === "2g3g" ? "2G3G" : "LTE"} günlük gerçekleşme · son {seri.length} gün</h3>
-          <p style={{ margin: 0, fontSize: 12.5, color: "#556070" }}>Noktaya tıklayın: sağda o günün 3G / 4G data lost kırılımı açılır; kısa not ekleyip silebilirsiniz. Notlar grafikte ve PNG’de görünür.</p>
+          <p style={{ margin: 0, fontSize: 12.5, color: "#556070" }}>Noktaya tıklayın: sağda o günün 3G / 4G data lost kırılımı açılır; kısa not ekleyip silebilirsiniz. Not kutularını sürükleyerek grafikte istediğiniz yere koyabilirsiniz; yer kaydedilir ve PNG’de de aynı görünür.</p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <div role="group" style={{ display: "flex", padding: 3, background: "#E8ECF2", borderRadius: 9, gap: 2 }}>
@@ -112,7 +120,7 @@ export default function KpiGunNot({ rol }) {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
         <div ref={ref} style={{ flex: "80 1 620px", minWidth: 0, background: "#fff", padding: 4 }}>
-          <div style={{ position: "relative" }}>
+          <div ref={alanRef} style={{ position: "relative" }}>
             <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Günlük availability" style={{ display: "block", fontFamily: "Inter, sans-serif" }}>
               {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={Y(t)} y2={Y(t)} stroke="#EEF2F6" /><text x={L - 8} y={Y(t) + 4} textAnchor="end" fontSize="11" fill="#556070">{yuzde(t)}</text></g>)}
               {refDeger != null && <>
@@ -131,13 +139,49 @@ export default function KpiGunNot({ rol }) {
                   </circle>);
               })}
             </svg>
-            {goster && seri.map((s, i) => notMap[s.tarih] && (
-              <div key={s.tarih} style={{ position: "absolute", left: `${X(i) / W * 100}%`, top: `${Y(s[`kpi_${tek}`]) / H * 100}%`, transform: "translate(-50%, calc(-100% - 14px))",
-                width: 170, background: "#0F172A", color: "#fff", borderRadius: 8, padding: "6px 8px", fontSize: 11, lineHeight: 1.35, pointerEvents: "none", boxShadow: "0 4px 12px rgba(15,23,42,.25)" }}>
-                <div style={{ fontWeight: 700, color: "#FDBA74" }}>{trTarih(s.tarih).slice(0, 5)} · {yuzde(s[`kpi_${tek}`])}</div>
-                {notMap[s.tarih].map(n => <div key={n.id}>• {n.not_metni}</div>)}
-              </div>
-            ))}
+            {goster && (() => {
+              // Not kutuları: varsayılan olarak sırayla farklı yüksekliklere dizilir (üst üste binmesin);
+              // yetkili kullanıcı kutuyu sürükleyip istediği yere koyar, yer kaydedilir ve PNG'de de aynı görünür.
+              let sira = 0;
+              const kutular = seri.map((s, i) => {
+                if (!notMap[s.tarih]) return null;
+                const px = X(i) / W * 100, py = Y(s[`kpi_${tek}`]) / H * 100;
+                const vars = { dx: (sira % 2 ? 6 : -6), dy: -(16 + (sira % 3) * 13) };
+                sira += 1;
+                const k = konum[s.tarih] || vars;
+                return { s, px, py, k };
+              }).filter(Boolean);
+              return (
+                <>
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+                    {kutular.map(({ s, px, py, k }) => <line key={s.tarih} x1={px} y1={py} x2={px + k.dx} y2={py + k.dy} stroke="#0F172A" strokeWidth="1.2" vectorEffect="non-scaling-stroke" strokeDasharray="3 2" />)}
+                  </svg>
+                  {kutular.map(({ s, px, py, k }) => (
+                    <div key={s.tarih}
+                      onPointerDown={yetkili ? (e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setSurukle({ tarih: s.tarih, x0: e.clientX, y0: e.clientY, dx0: k.dx, dy0: k.dy }); }) : undefined}
+                      onPointerMove={yetkili ? (e => {
+                        if (!surukle || surukle.tarih !== s.tarih || !alanRef.current) return;
+                        const r = alanRef.current.getBoundingClientRect();
+                        setKonum(o => ({ ...o, [s.tarih]: { dx: surukle.dx0 + (e.clientX - surukle.x0) / r.width * 100, dy: surukle.dy0 + (e.clientY - surukle.y0) / r.height * 100 } }));
+                      }) : undefined}
+                      onPointerUp={yetkili ? (() => {
+                        if (!surukle) return;
+                        const k2 = konum[s.tarih] || k;
+                        authFetch("/kpi/not-konum", { method: "PUT", body: JSON.stringify({ tarih: s.tarih, teknoloji: tek, dx: k2.dx, dy: k2.dy }) }).catch(() => {});
+                        setSurukle(null);
+                      }) : undefined}
+                      title={yetkili ? "Sürükleyerek yerini değiştirin" : undefined}
+                      style={{ position: "absolute", left: `${px + k.dx}%`, top: `${py + k.dy}%`, transform: "translate(-50%, -100%)",
+                        width: 170, background: "#0F172A", color: "#fff", borderRadius: 8, padding: "6px 8px", fontSize: 11, lineHeight: 1.35,
+                        cursor: yetkili ? (surukle?.tarih === s.tarih ? "grabbing" : "grab") : "default", touchAction: "none", userSelect: "none",
+                        boxShadow: "0 4px 12px rgba(15,23,42,.25)", zIndex: surukle?.tarih === s.tarih ? 5 : 2 }}>
+                      <div style={{ fontWeight: 700, color: "#FDBA74" }}>{trTarih(s.tarih).slice(0, 5)} · {yuzde(s[`kpi_${tek}`])}</div>
+                      {notMap[s.tarih].map(n => <div key={n.id}>• {n.not_metni}</div>)}
+                    </div>
+                  ))}
+                </>
+              );
+            })()}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 12, color: "#334155", marginTop: 6 }}>
             <span>━ <span style={{ color: "#EA580C" }}>günlük</span></span><span style={{ color: "#0F766E" }}>┅ referans</span>
@@ -235,6 +279,84 @@ export function KpiBullet({ veri, referansMap }) {
         {blok("kpi_2g3g_median", "2g3g", "2G3G")}
         {blok("kpi_lte_median", "lte", "LTE")}
       </div>
+    </section>
+  );
+}
+
+// Aylık median: yılları yan yana karşılaştırma (seçilen yıllar, her yıl kendi referansıyla)
+const YIL_RENK = ["#94A3B8", "#2563EB", "#EA580C", "#0F766E", "#7C3AED"];
+export function KpiAylikKarsilastirma({ veri, referansMap }) {
+  const yillar = [...new Set((veri || []).map(v => v.yil).filter(y => /^\d{4}$/.test(String(y))))].map(Number).sort();
+  const [secili, setSecili] = useState(null);
+  const ref = useRef(null);
+  const [mesgul, setMesgul] = useState(false);
+  const sec = secili || yillar.slice(-3);
+  if (!yillar.length) return null;
+  const renk = y => YIL_RENK[yillar.indexOf(y) % YIL_RENK.length];
+  const kisa = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+  const grafik = (metrik, refKey, etiket) => {
+    const deg = y => AYLAR.map(ay => { const r = (veri || []).find(x => String(x.yil) === String(y) && x.ay === ay); return r && r[metrik] != null ? Number(r[metrik]) : null; });
+    const tum = sec.flatMap(y => deg(y)).filter(v => v != null);
+    const refs = sec.map(y => referansMap(refKey)?.[String(y)]).filter(v => v != null);
+    if (!tum.length) return null;
+    const lo = Math.min(...tum, ...refs) - 0.001, hi = Math.max(...tum, ...refs) + 0.001;
+    const W = 600, H = 280, L = 62, R = 14, T = 14, B = 30;
+    const X = i => L + i * (W - L - R) / 11, Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+    const son = sec[sec.length - 1], once = sec[sec.length - 2];
+    return (
+      <div style={{ flex: "1 1 460px", minWidth: 0 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{etiket}</div>
+        <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${etiket} aylık median yıl karşılaştırması`} style={{ display: "block", fontFamily: "Inter, sans-serif" }}>
+          {Array.from({ length: 5 }, (_, i) => lo + (hi - lo) * i / 4).map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={Y(t)} y2={Y(t)} stroke="#EEF2F6" /><text x={L - 8} y={Y(t) + 4} textAnchor="end" fontSize="11" fill="#556070">{yuzde(t)}</text></g>)}
+          {kisa.map((m, i) => <text key={m} x={X(i)} y={H - 10} textAnchor="middle" fontSize="11" fill="#556070">{m}</text>)}
+          {sec.map(y => { const r = referansMap(refKey)?.[String(y)]; return r != null && <line key={"r" + y} x1={L} x2={W - R} y1={Y(r)} y2={Y(r)} stroke={renk(y)} strokeWidth="1.2" strokeDasharray="5 4" opacity=".8" />; })}
+          {sec.map(y => {
+            const d = deg(y);
+            const pts = d.map((v, i) => v == null ? null : `${X(i)},${Y(v)}`).filter(Boolean).join(" ");
+            return (<g key={y}><polyline points={pts} fill="none" stroke={renk(y)} strokeWidth={y === son ? 3 : 2} strokeLinejoin="round" />
+              {d.map((v, i) => v != null && <circle key={i} cx={X(i)} cy={Y(v)} r={y === son ? 3.5 : 2.5} fill={renk(y)}><title>{`${AYLAR[i]} ${y}: ${yuzde(v)}`}</title></circle>)}</g>);
+          })}
+        </svg>
+        {once && (() => {
+          const a = deg(once), b = deg(son);
+          return (
+            <div style={{ display: "grid", gridTemplateColumns: "92px repeat(12, minmax(0,1fr))", gap: 2, fontSize: 11, alignItems: "center", marginTop: 4 }}>
+              <span style={{ fontWeight: 600, color: "#556070" }}>{once}→{son}</span>
+              {b.map((v, i) => {
+                const f = v != null && a[i] != null ? v - a[i] : null;
+                return <span key={i} style={{ textAlign: "center", fontWeight: 700, borderRadius: 3, padding: "3px 0",
+                  background: f == null ? "#F8FAFC" : f >= 0 ? "#E6F4F1" : "#FDECEC", color: f == null ? "#94A3B8" : f >= 0 ? "#0F766E" : "#B91C1C" }}>
+                  {f == null ? "—" : (f > 0 ? "+" : f < 0 ? "−" : "") + Math.abs(f).toFixed(3).replace(".", ",")}</span>;
+              })}
+            </div>);
+        })()}
+      </div>
+    );
+  };
+  return (
+    <section ref={ref} style={{ ...kart, marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
+        <div><h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Aylık median · yıl karşılaştırması</h3>
+          <p style={{ margin: 0, fontSize: 12.5, color: "#556070" }}>Seçilen yılların aylık medyanı aynı grafikte; kesik çizgiler her yılın kendi referansı. Alttaki satır son iki seçili yılın farkı (pp).</p></div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          {yillar.map(y => {
+            const on = sec.includes(y);
+            return <button key={y} type="button" aria-pressed={on} onClick={() => setSecili(on ? sec.filter(x => x !== y) : [...sec, y].sort())}
+              style={{ height: 30, padding: "0 12px", borderRadius: 999, border: `1.5px solid ${renk(y)}`, background: on ? renk(y) : "#fff", color: on ? "#fff" : "#334155", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{y}</button>;
+          })}
+          <button type="button" disabled={mesgul} onClick={async () => { setMesgul(true); try { await pngAl(ref.current, `KPI_aylik_median_${sec.join("_")}.png`); } finally { setMesgul(false); } }}
+            style={{ height: 30, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", fontSize: 12, cursor: "pointer" }}>{mesgul ? "..." : "📷 PNG"}</button>
+        </div>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 12, color: "#334155" }}>
+        {sec.map(y => <span key={y} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 16, height: 3, background: renk(y), borderRadius: 2 }} />{y}</span>)}
+        <span style={{ color: "#556070" }}>┅ referans (yıl rengiyle)</span>
+      </div>
+      {sec.length === 0 ? <div style={{ fontSize: 12.5, color: "#94A3B8" }}>En az bir yıl seçin.</div> : (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 24 }}>
+          {grafik("kpi_2g3g_median", "2g3g", "2G3G")}
+          {grafik("kpi_lte_median", "lte", "LTE")}
+        </div>)}
     </section>
   );
 }

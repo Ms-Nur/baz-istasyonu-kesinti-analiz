@@ -178,14 +178,16 @@ export default function BackupIhtiyac({ rol }) {
             <Kutucuk etiket="Akü değişimi" deger={sayi(sy["Akü değişimi"])} birim="saha" alt={`Sağlık %${Math.round(p.saglik_esik * 100)} altı`} renk="#B91C1C" />
             <Kutucuk etiket="Kapasite artırımı" deger={sayi(sy["Kapasite artırımı"])} birim="saha" alt="Teorik backup ihtiyacın altında" renk="#B45309" />
             <Kutucuk etiket="Jeneratör" deger={sayi(sy["Jeneratör"])} birim="saha" alt={`Eksik > ${p.jen_ah} Ah`} renk="#7F1D1D" />
-            <Kutucuk etiket="İzle / yeterli" deger={sayi((sy["İzle"] || 0) + (sy["Yeterli"] || 0))} birim="saha" alt="Kapasite yeterli" renk="#0F766E" />
+            <Kutucuk etiket="İzle" deger={sayi(sy["İzle"])} birim="saha" alt="Kapasite yeterli, gerçekleşen ihtiyacın altında" renk="#1D4ED8" />
+            <Kutucuk etiket="Yeterli" deger={sayi(sy["Yeterli"])} birim="saha" alt="Gerçekleşen backup ihtiyacı karşılıyor" renk="#0F766E" />
             <Kutucuk etiket="Medyan akü sağlığı" deger={veri.medyan_saglik != null ? `%${veri.medyan_saglik}` : "—"} alt="Gerçekleşen ÷ teorik" />
           </div>
 
           <section style={kart}>
             <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
               <div><h2 style={baslik}>Backup ihtiyaç analizi</h2>
-                <p style={alt}>Yük dosyası + enerji kesintileri (geçiş noktası ve smallcell hariç). Sadece enerji kesintisi yaşamış ve yük bilgisi olan sahalar.</p></div>
+                <p style={alt}>Yük dosyası + enerji kesintileri (geçiş noktası ve smallcell hariç). Sadece enerji kesintisi yaşamış ve yük bilgisi olan sahalar.
+                  {veri.donus_kaynak && ` Şebeke dönüşü: ${sayi(veri.donus_kaynak.mains || 0)} olayda mains saatlerinden, ${sayi(veri.donus_kaynak.tahmin || 0)} olayda backup + kesinti süresinden.`}</p></div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <select aria-label="İl" value={il} onChange={e => setIl(e.target.value)} style={{ height: 36, borderRadius: 8, border: "1px solid #CBD5E1", padding: "0 10px", fontSize: 13 }}>
                   <option value="">Tüm iller</option>{iller.map(x => <option key={x} value={x}>{x}</option>)}
@@ -195,9 +197,9 @@ export default function BackupIhtiyac({ rol }) {
               </div>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 10, fontSize: 12.5, lineHeight: 1.5 }}>
-              {[["Gitmesi gereken (teorik)", `Akü kapasitesi (Ah) × ${String(p.kullanilabilir).replace(".", ",")} ÷ yük akımı (A) × 60`],
+              {[["Gitmesi gereken (teorik)", `Akü kapasitesi (Ah) × ${String(p.kullanilabilir).replace(".", ",")} ÷ yük akımı (A) × 60. Ah ÷ A = saat; × 60 dakikaya çevirir. ${String(p.kullanilabilir).replace(".", ",")}: akü tamamen boşaltılamaz (düşük gerilim kesmesi, sıcaklık, yaşlanma), kullanılabilir kapasite ~%${Math.round(p.kullanilabilir * 100)}.`],
                 ["Gerçekleşen", "Son 3 enerji kesintisinin backup ortalaması (Akü Takip kuralı)"],
-                ["İhtiyaç", `Sahanın şebeke dönüş süresi medyanı (3’ten az olayda ilçe medyanı) + ${p.pay_dk} dk pay`],
+                ["İhtiyaç", `Şebeke dönüş süresi = mains başlangıç → mains bitiş saati (mains bitişi yoksa: backup + sahanın kesik kaldığı süre). Sahanın medyanı (3’ten az olayda ilçe medyanı) + ${p.pay_dk} dk pay.`],
                 ["Akü sağlığı", `Gerçekleşen ÷ teorik. %${Math.round(p.saglik_esik * 100)} altı → önce akü değişimi`]].map(([a, b]) => (
                 <div key={a} style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 10 }}><b style={{ color: "#0369A1" }}>{a}</b><br />{b}</div>
               ))}
@@ -220,6 +222,10 @@ export default function BackupIhtiyac({ rol }) {
                     <th key={b} scope="col" style={{ ...th, ...(r ? { textAlign: "right" } : {}) }}>{b}</th>))}
                 </tr></thead>
                 <tbody>
+                  {satirlar.length === 0 && (
+                    <tr><td colSpan={11} style={{ ...td, color: "#556070", padding: "16px 10px" }}>
+                      Bu kategoride saha yok.{(filtre === "Yeterli" || filtre === "Jeneratör") && " Analiz yalnızca enerji kesintisi yaşamış sahaları kapsadığı için (bu sahalarda akü zaten bir kez yetmemiş) “Yeterli” az çıkar; jeneratör ise eksik kapasite " + p.jen_ah + " Ah’i geçince önerilir."}
+                    </td></tr>)}
                   {satirlar.slice(0, goster).map(s => (
                     <tr key={s.site_id}>
                       <td style={{ ...td, fontWeight: 700 }}>{s.site_id}</td>

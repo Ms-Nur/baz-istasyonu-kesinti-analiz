@@ -449,6 +449,16 @@ def tablo_olustur():
             guncelleme_tarihi TEXT
         )
     """)
+    # Not kutusunun grafikteki yeri (kullanıcı sürükleyerek yerleştirir)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS kpi_not_konum (
+            tarih TEXT NOT NULL,
+            teknoloji TEXT NOT NULL,
+            dx REAL DEFAULT 0,
+            dy REAL DEFAULT 0,
+            PRIMARY KEY (tarih, teknoloji)
+        )
+    """)
     # KPI Trafik Availability: düşüş günlerine eklenen kısa notlar (grafik ve PNG'de görünür)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS kpi_gun_notlar (

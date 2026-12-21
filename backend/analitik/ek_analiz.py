@@ -120,6 +120,12 @@ def mttr_mtbf(df: pd.DataFrame, grup: str = 'kok') -> list:
     return sonuc
 
 
+def diger_kapsam(df: pd.DataFrame) -> list:
+    """'Diğer' grubuna düşen üst kırılımlar (ekranda parantez içinde gösterilir)."""
+    d = _hazirla(df)
+    return sorted(str(x) for x in d.loc[d['grup'] == 'Diğer', 'ust_kirilim'].dropna().unique() if str(x).strip())
+
+
 def kutu(df: pd.DataFrame) -> list:
     d = _hazirla(df)
     sonuc = []
@@ -207,12 +213,25 @@ def yuk_dosyasi_oku(yol: str) -> pd.DataFrame:
     return df[(df['site_id'] != '') & (df['site_id'] != 'NAN')]
 
 
+def _sure_dk(bas, bit):
+    """'HH:MM' iki saat arası dakika (gece yarısını geçerse +24 saat). Biri yoksa None."""
+    a, b = _saat(bas), _saat(bit)
+    if a is None or b is None:
+        return None
+    f = (b - a) * 60
+    return f + 1440 if f < 0 else f
+
+
 def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict:
     d = kes[aku_enerji_maskesi(kes)].copy()
     d['bkp'] = d['backup'].map(backup_dakika)
     d = d[d['bkp'].fillna(0) > 0]
     d['sure_dk'] = pd.to_numeric(d['kesinti_sure_saat'], errors='coerce').fillna(0) * 60
-    d['donus'] = d['bkp'] + d['sure_dk']           # şebeke dönüşü = backup + sahanın kesik kaldığı süre
+    # Şebeke dönüş süresi: mains başlangıç–bitiş saati varsa doğrudan mains süresi;
+    # yoksa backup + sahanın kesik kaldığı süre (mains başlangıcından sahanın düzelmesine kadar)
+    ms = d.apply(lambda r: _sure_dk(r.get('mains_baslangic'), r.get('mains_bitis')), axis=1)
+    d['donus_kaynak'] = ms.notna().map({True: 'mains', False: 'tahmin'})
+    d['donus'] = ms.where(ms.notna() & (ms >= d['bkp']), d['bkp'] + d['sure_dk'])
     d['tarih_dt'] = pd.to_datetime(d['tarih'], errors='coerce')
     d = d.sort_values('tarih_dt')
     if il:
@@ -253,7 +272,10 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
         eksik_ah = math.ceil(eksik_dk / 60 * y['yuk_akim'] / KULLANILABILIR / MODUL_AH) * MODUL_AH if eksik_dk else 0
         if saglik < SAGLIK_ESIK:
             oneri = 'Akü değişimi'
-            detay = f'Akü değişimi{f" + {eksik_ah} Ah" if eksik_ah else ""} (sağlık %{round(saglik * 100)})'
+            yeni = int(y['aku_kapasite']) + int(eksik_ah)
+            detay = (f'Akü grubu yenilenmeli (sağlık %{round(saglik * 100)}). Yeni grup en az {yeni} Ah olmalı: '
+                     f'mevcut {int(y["aku_kapasite"])} Ah ihtiyaca yetmiyor, +{int(eksik_ah)} Ah' if eksik_ah else
+                     f'Akü grubu yenilenmeli (sağlık %{round(saglik * 100)}); aynı kapasite ({int(y["aku_kapasite"])} Ah) yeterli')
         elif eksik_dk > 0:
             oneri = 'Jeneratör' if eksik_ah > JEN_AH else 'Kapasite artırımı'
             detay = (f'Eksik {eksik_ah} Ah: akü ile karşılanamaz, sabit/mobil jeneratör' if oneri == 'Jeneratör'
@@ -274,6 +296,7 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
     return {'satirlar': satirlar, 'sayac': sayac,
             'medyan_saglik': round(float(pd.Series(saglik_list).median() * 100)) if saglik_list else None,
             'matris': {'backup': bl, 'acik': al, 'degerler': M.values.tolist(), 'olay': int(len(d))},
+            'donus_kaynak': d['donus_kaynak'].value_counts().to_dict(),
             'egri': egri,
             'parametre': {'kullanilabilir': KULLANILABILIR, 'saglik_esik': SAGLIK_ESIK, 'pay_dk': PAY_DK,
                           'modul_ah': MODUL_AH, 'jen_ah': JEN_AH},
@@ -312,8 +335,14 @@ def avb_puan_kaybi(avb: pd.DataFrame, kes: pd.DataFrame, cluster: str, network: 
             sure_tr = f"{ilk['sure']:.1f}".replace('.', ',')
             etiket = f"{t[8:10]}.{t[5:7]} · {ilk['site_id']} {str(ilk['reason_yeni_format'] or '').strip()} · {sure_tr} sa{ek}"
             sebep = _ust_grup(ilk.get('ust_kirilim'))
+        ek_kol = 'etki3g' if kol == 'data3g' else 'etki4g'
+        etkiler = []
+        for _, x in g.head(10).iterrows():
+            e = pd.to_numeric(pd.Series([x.get(ek_kol)]), errors='coerce').iloc[0]
+            etkiler.append({"site_id": x['site_id'], "etki": None if pd.isna(e) else round(float(e), 1),
+                            "sebep": str(x.get('reason_yeni_format') or ''), "sure": round(float(x['sure']), 1)})
         kayiplar.append({"tarih": t, "etiket": etiket, "kayip": kayip, "grup": sebep,
-                         "kesinti": int(len(g)), "sahalar": g['site_id'].head(10).tolist()})
+                         "kesinti": int(len(g)), "sahalar": g['site_id'].head(10).tolist(), "etkiler": etkiler})
     potansiyel = round(tam * len(a), 4)
     gercek = round(float(a['puan'].sum()), 4)
     sirali = sorted(kayiplar, key=lambda x: -x['kayip'])

@@ -4984,7 +4984,8 @@ from analitik import ek_analiz as _ek
 def _ek_kesinti_oku(yil: int = None, ceyrek: int = 0, il: str = None, tum_yillar: bool = False):
     conn = baglanti_olustur()
     sql = ("SELECT site_id, tarih, il, ilce, cluster, ay, yil, kesinti_baslangic, kesinti_sure_saat, backup, "
-           "problem_turu, kok_sebep, ust_kirilim, alt_kirilim, reason_yeni_format, data3g, data4g FROM kesintiler")
+           "problem_turu, kok_sebep, ust_kirilim, alt_kirilim, reason_yeni_format, data3g, data4g, "
+           "mains_baslangic, mains_bitis FROM kesintiler")
     params = ()
     if not tum_yillar:
         sql += " WHERE yil=?"
@@ -5011,7 +5012,8 @@ def dashboard_saat_gun(yil: int = None, ceyrek: int = 0, il: str = None, mod: st
 def dashboard_mttr_mtbf(yil: int = None, ceyrek: int = 0, il: str = None, grup: str = 'kok',
                         token_data=Depends(rol_kontrol("goruntuleyen"))):
     try:
-        return {"satirlar": _ek.mttr_mtbf(_ek_kesinti_oku(yil, ceyrek, il), grup)}
+        df = _ek_kesinti_oku(yil, ceyrek, il)
+        return {"satirlar": _ek.mttr_mtbf(df, grup), "diger_kapsam": _ek.diger_kapsam(df)}
     except Exception as e:
         return {"hata": str(e)}
 
@@ -5019,7 +5021,8 @@ def dashboard_mttr_mtbf(yil: int = None, ceyrek: int = 0, il: str = None, grup: 
 @app.get("/dashboard/kutu")
 def dashboard_kutu(yil: int = None, ceyrek: int = 0, il: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
     try:
-        return {"satirlar": _ek.kutu(_ek_kesinti_oku(yil, ceyrek, il))}
+        df = _ek_kesinti_oku(yil, ceyrek, il)
+        return {"satirlar": _ek.kutu(df), "diger_kapsam": _ek.diger_kapsam(df)}
     except Exception as e:
         return {"hata": str(e)}
 
@@ -5143,8 +5146,11 @@ def kpi_gun_notlar(baslangic: str = None, bitis: str = None, teknoloji: str = No
     if teknoloji:
         sql += " AND teknoloji = ?"; par.append(teknoloji)
     df = df_oku(sql + " ORDER BY tarih, id", conn, params=par)
+    kon = df_oku("SELECT tarih, teknoloji, dx, dy FROM kpi_not_konum" + (" WHERE teknoloji=?" if teknoloji else ""), conn,
+                 params=[teknoloji] if teknoloji else [])
     conn.close()
-    return {"notlar": df.to_dict('records')}
+    konum = {f"{r['tarih']}|{r['teknoloji']}": {"dx": float(r['dx']), "dy": float(r['dy'])} for _, r in kon.iterrows()}
+    return {"notlar": df.to_dict('records'), "konum": konum}
 
 
 @app.post("/kpi/gun-not")
@@ -5190,7 +5196,7 @@ def avb_puan_kaybi_ep(cluster: str = None, network: str = '2G-3G', yil: int = No
         bit = f"{yil + (ay == 12)}-{(ay % 12) + 1:02d}-01"
         avb = df_oku("SELECT tarih, cluster, network, gunluk_kazanilan_puan FROM avb_ham WHERE bolge=? AND tarih>=? AND tarih<?",
                      conn, params=[BOLGE, bas, bit])
-        kes = df_oku("SELECT tarih, site_id, cluster_dagilimi, reason_yeni_format, ust_kirilim, kesinti_sure_saat, data3g, data4g "
+        kes = df_oku("SELECT tarih, site_id, cluster_dagilimi, reason_yeni_format, ust_kirilim, kesinti_sure_saat, data3g, data4g, etki3g, etki4g "
                      "FROM kesintiler WHERE tarih>=? AND tarih<?", conn, params=[bas, bit])
         co = df_oku("SELECT rapor_tarihi, cluster, cluster_katsayisi FROM cluster_ozet WHERE bolge=? AND network=?", conn, params=[BOLGE, network])
         bo = df_oku("SELECT rapor_tarihi, aylik_final_puan FROM bolge_ozet WHERE bolge=? AND network=?", conn, params=[BOLGE, network])
@@ -5280,6 +5286,41 @@ def rapor_haftalik(bitis: str = None, token_data=Depends(rol_kontrol("goruntuley
     except Exception as e:
         import traceback
         return {"hata": str(e), "detay": traceback.format_exc()}
+
+
+@app.get("/dashboard/pareto-excel")
+def dashboard_pareto_excel(yil: int = None, ceyrek: int = 0, il: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Pareto'da kesintilerin %50'sini oluşturan sahaların listesi (Excel)."""
+    p = _ek.pareto(_ek_kesinti_oku(yil, ceyrek, il))
+    df = pd.DataFrame(p['sahalar']).rename(columns={
+        'sira': 'Sıra', 'site_id': 'Saha', 'il': 'İl', 'ilce': 'İlçe', 'kesinti': 'Kesinti', 'sure': 'Süre (saat)',
+        'data_kaybi': 'Data kaybı (3G+4G)', 'baskin': 'Baskın sebep', 'birikimli': 'Birikimli pay (%)', 'aralik_gun': 'Kesinti aralığı (ort. gün)'})
+    yol = f"data/_pareto_{yil or _guncel_yil()}_{ceyrek}.xlsx"
+    with pd.ExcelWriter(yol) as w:
+        df.to_excel(w, sheet_name='Pareto sahaları', index=False)
+        pd.DataFrame({'Bilgi': [f"Yıl: {yil or _guncel_yil()} · Çeyrek: {'Tümü' if not ceyrek else 'Ç' + str(ceyrek)}",
+                                f"Kesintilerin %50'si ilk {p['kesim']} sahadan ({p['saha_sayisi']} sahadan), toplam {p['toplam']} kesinti",
+                                "Kesinti aralığı: sahada iki kesinti arası ortalama gün"]}).to_excel(w, sheet_name='Açıklama', index=False)
+    return FileResponse(yol, filename=f"Pareto_sahalar_{yil or _guncel_yil()}.xlsx",
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.put("/kpi/not-konum")
+def kpi_not_konum(data: dict, token_data=Depends(rol_kontrol("yetkili"))):
+    """Grafikteki not kutusunun yerini kaydeder (noktaya göre kaydırma, grafik genişliğinin yüzdesi)."""
+    try:
+        tarih = str(data.get('tarih', ''))[:10]
+        tek = str(data.get('teknoloji', '2g3g')).lower()
+        dx, dy = float(data.get('dx', 0)), float(data.get('dy', 0))
+    except (TypeError, ValueError):
+        return {"basarili": False}
+    conn = baglanti_olustur()
+    c = conn.cursor()
+    c.execute("""INSERT INTO kpi_not_konum (tarih, teknoloji, dx, dy) VALUES (?, ?, ?, ?)
+                 ON CONFLICT (tarih, teknoloji) DO UPDATE SET dx=EXCLUDED.dx, dy=EXCLUDED.dy""", (tarih, tek, dx, dy))
+    conn.commit()
+    conn.close()
+    return {"basarili": True}
 
 
 from fastapi.staticfiles import StaticFiles

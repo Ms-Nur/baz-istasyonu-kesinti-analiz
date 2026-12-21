@@ -41,7 +41,7 @@ export default function AvbPuanKaybi({ network = "2G-3G" }) {
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
         <div>
           <div style={{ fontSize: 14, fontWeight: 600, color: "#1E293B" }}>AVB puan kaybının kaynağı · {v?.cluster || cluster} · {net}{v?.ay ? ` · ${AYLAR[v.ay - 1]} ${v.yil}` : ""}</div>
-          <div style={{ fontSize: 12, color: "#64748B" }}>Her düşük puanlı gün, o gün o cluster’da en çok {net === "LTE" ? "4G" : "3G"} data kaybettiren kesintiye bağlanır. Satıra tıklayınca o günün sahaları açılır.</div>
+          <div style={{ fontSize: 12, color: "#64748B" }}>Her düşük puanlı gün, o gün o cluster’da en çok {net === "LTE" ? "4G" : "3G"} data kaybettiren kesintiye bağlanır. Satıra tıklayınca o günün sahaları ve clustera etki oranları açılır.</div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <select aria-label="Cluster" value={v?.cluster || cluster} onChange={e => setCluster(e.target.value)} style={{ padding: "4px 10px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
@@ -72,8 +72,18 @@ export default function AvbPuanKaybi({ network = "2G-3G" }) {
             })}
           </svg>
           {acik != null && satirlar[acik]?.sahalar?.length > 0 && (
-            <div style={{ fontSize: 12.5, background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "8px 12px" }}>
-              <b>{satirlar[acik].tarih}</b> · {satirlar[acik].kesinti} kesinti: {satirlar[acik].sahalar.join(", ")}</div>)}
+            <div style={{ fontSize: 12.5, background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "8px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
+              <div><b>{satirlar[acik].tarih.split("-").reverse().join(".")}</b> · {satirlar[acik].kesinti} kesinti · clustera etki oranı = sahanın, o gün cluster’da kaybedilen {net === "LTE" ? "4G" : "3G"} trafikteki payı</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                {(satirlar[acik].etkiler || satirlar[acik].sahalar.map(x => ({ site_id: x }))).map(e => (
+                  <div key={e.site_id} style={{ display: "grid", gridTemplateColumns: "70px 1fr 64px 150px", gap: 10, alignItems: "center" }}>
+                    <b>{e.site_id}</b>
+                    <span style={{ height: 8, background: "#E2E8F0", borderRadius: 4, overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${Math.min(100, e.etki || 0)}%`, background: "#B91C1C" }} /></span>
+                    <span style={{ textAlign: "right", fontWeight: 700, color: "#B91C1C" }}>{e.etki != null ? `%${String(e.etki).replace(".", ",")}` : "—"}</span>
+                    <span style={{ color: "#556070" }}>{e.sebep || ""}{e.sure != null ? ` · ${String(e.sure).replace(".", ",")} sa` : ""}</span>
+                  </div>))}
+              </div>
+            </div>)}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "#334155" }}>
             {Object.entries(RENK).map(([k, c]) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: c }} />{k}</span>)}
           </div>

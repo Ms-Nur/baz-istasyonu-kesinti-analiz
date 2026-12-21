@@ -1751,7 +1751,7 @@ const aySecimYapIlce = async (ay) => {
 {aktifSekme === "genel" && (
 <div style={{ marginTop: 20 }}>
   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-    <div style={{ fontWeight: 600, fontSize: 15, color: "#1E293B" }}>📊 Dağılım Analizi (Üst Kırılım / Alt Kırılım)</div>
+    <div style={{ fontWeight: 600, fontSize: 15, color: "#1E293B" }}>📊 Dağılım Analizi (Üst Kırılım / Alt Kırılım) <span style={{ fontWeight: 500, fontSize: 13, color: "#185FA5" }}>· {aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`}</span></div>
     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
       <div style={{ display: "flex", gap: 4 }}>
         {[["TUMU", "Tümü"], ["1", "Ç1"], ["2", "Ç2"], ["3", "Ç3"], ["4", "Ç4"]].map(([v, l]) => (
@@ -1770,6 +1770,7 @@ const aySecimYapIlce = async (ay) => {
   </div>
   <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 14, display: "flex", gap: 14 }}>
     <div ref={dagilimRef} style={{ flex: 1 }}>
+    <div style={{ fontSize: 12, fontWeight: 600, color: "#185FA5", marginBottom: 6 }}>Dağılım Analizi · {aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`} · 3G data lost bazlı</div>
     {!dagilimAnaliziVeri ? (
       <div style={{ color: "#94A3B8", fontSize: 12 }}>Yükleniyor...</div>
     ) : dagilimAnaliziVeri.hata ? (
@@ -1930,7 +1931,7 @@ const aySecimYapIlce = async (ay) => {
 {aktifSekme === "genel" && (
 <div style={{ marginTop: 20 }}>
   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-    <div style={{ fontWeight: 600, fontSize: 15, color: "#1E293B" }}>📋 Etki Analizi & Özet Format</div>
+    <div style={{ fontWeight: 600, fontSize: 15, color: "#1E293B" }}>📋 Etki Analizi & Özet Format <span style={{ fontWeight: 500, fontSize: 13, color: "#185FA5" }}>· {aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`}</span></div>
     <div style={{ display: "flex", gap: 4 }}>
       {[["TUMU", "Tümü"], ["1", "Ç1"], ["2", "Ç2"], ["3", "Ç3"], ["4", "Ç4"]].map(([v, l]) => (
         <button key={v} onClick={() => setEtkiCeyrek(v)}
@@ -1952,7 +1953,7 @@ const aySecimYapIlce = async (ay) => {
       </div>
       <div ref={etkiTabloRef} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, overflow: "hidden" }}>
       <div style={{ fontWeight: 600, fontSize: 13, padding: "12px 16px", color: "#1E293B", background: "#F8FAFC", borderBottom: "1px solid #E2E8F0" }}>
-        Alt Kırılım — 3G / 4G Data Lost Trafik Dağılımı <span style={{ fontWeight: 500, color: "#64748B" }}>({etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`})</span>
+        Alt Kırılım — 3G / 4G Data Lost Trafik Dağılımı <span style={{ fontWeight: 500, color: "#64748B" }}>({aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`})</span>
       </div>
       <div style={{ padding: "12px 16px" }}>
       {!etkiAnalizVeri ? (
@@ -2007,7 +2008,7 @@ const aySecimYapIlce = async (ay) => {
       </div>
       <div ref={ozetFormatRef} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, overflow: "hidden" }}>
       <div style={{ fontWeight: 600, fontSize: 13, padding: "12px 16px", color: "#1E293B", background: "#F8FAFC", borderBottom: "1px solid #E2E8F0" }}>
-        Özet Format <span style={{ fontWeight: 500, color: "#64748B" }}>({etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`})</span>
+        Özet Format <span style={{ fontWeight: 500, color: "#64748B" }}>({aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`})</span>
       </div>
       <div style={{ padding: "12px 16px" }}>
       {!ozetFormatVeri ? (
