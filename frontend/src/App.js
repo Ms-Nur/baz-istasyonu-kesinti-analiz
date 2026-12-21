@@ -12,6 +12,8 @@ import AdminPanel from "./AdminPanel";
 import Kabuk from "./Kabuk";
 import Merkez from "./Merkez";
 import { PALET, useTemaCss } from "./tema";
+import { useVeriKapsama, VeriOzetKartlari, KapsamaHaritasi, HazirDosyalar } from "./VeriKapsama";
+import { Kart, Btn } from "./ui";
 import { BOLGE, AVB_CLUSTER_RENK, AVB_PUAN_IYI, AVB_PUAN_ORTA } from "./config";
 const API = "";
 // Frontend ve API aynı Cloud Run servisinden sunulur (ara proxy yok) -> göreli adres.
@@ -104,6 +106,7 @@ function App() {
   const [revizeYuklemeFile, setRevizeYuklemeFile] = useState(null);
   const [revizeYukleniyor, setRevizeYukleniyor] = useState(false);
   const [revizeYuklemeDurum, setRevizeYuklemeDurum] = useState(null);
+  const kapsama = useVeriKapsama(`${aktifEkran}|${JSON.stringify(yuklemeDurum)}|${JSON.stringify(revizeYuklemeDurum)}|${JSON.stringify(referansYuklemeDurum)}`, aktifEkran === "veri");
   const [kesintiDetayAcik, setKesintiDetayAcik] = useState(false);
   const [sahaDetayAcik, setSahaDetayAcik] = useState(false);
   const [revizeYuklemeYil, setRevizeYuklemeYil] = useState("");
@@ -557,6 +560,21 @@ function App() {
     setDuzenleKaydediliyor(false);
   };
 
+  // Hazır dosyalar tablosu için genel indirici (modüllerdeki indirme ile aynı uç nokta ve dosya adı)
+  const dosyaIndir = async (yol, ad) => {
+    try {
+      const res = await authFetch(`${API}${yol}`);
+      const ct = res.headers.get("content-type") || "";
+      if (!res.ok || ct.includes("application/json")) {
+        let hata = "bilinmeyen hata"; try { hata = (await res.json()).hata || hata; } catch (e) { /* */ }
+        alert("İndirilemedi: " + hata); return;
+      }
+      const blob = await res.blob();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob); link.download = ad; link.click();
+    } catch (e) { alert("İndirme hatası: " + e.message); }
+  };
+
   const yansimayanSahalarIndir = async () => {
     setYansimayanIndiriliyor(true);
     try {
@@ -603,181 +621,96 @@ function App() {
       {/* VERİ & İNDİRME */}
       {aktifEkran === "veri" && (
         <div>
-          {istatistik && karsilastirma && (
-            <div style={{ marginBottom: 24 }}>
-              <div style={{ display: "flex", gap: 16, marginBottom: 12 }}>
-                <div onClick={() => setKesintiDetayAcik(!kesintiDetayAcik)}
-                  style={{ flex: 1, background: "#fff", color: "#0F172A", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 18px",
-                    textAlign: "left", cursor: "pointer" }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.05em", color: "#556070" }}>TOPLAM KESİNTİ <span style={{ color: "#0369A1" }}>▾</span></div>
-                  <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, marginTop: 4 }}>
-                    {kartYillari.reduce((t, y) => t + (karsilastirmaTum?.[y]?.toplam_kesinti || 0), 0).toLocaleString("tr-TR")}
-                  </div>
-                </div>
-                <div onClick={() => setSahaDetayAcik(!sahaDetayAcik)}
-                  style={{ flex: 1, background: "#fff", color: "#0F172A", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 18px",
-                    textAlign: "left", cursor: "pointer" }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.05em", color: "#556070" }}>TEKİL SAHA <span style={{ color: "#0369A1" }}>▾</span></div>
-                  <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, marginTop: 4 }}>{istatistik.tekil_saha?.toLocaleString("tr-TR")}</div>
-                </div>
-                <div style={{ flex: 1, background: "#fff", color: "#0F172A", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 18px", textAlign: "left" }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.05em", color: "#556070" }}>BAŞLANGIÇ</div>
-                  <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, marginTop: 4 }}>{istatistik.tarih_aralik?.baslangic?.substring(0,10)}</div>
-                </div>
-                <div style={{ flex: 1, background: "#fff", color: "#0F172A", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 18px", textAlign: "left" }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.05em", color: "#556070" }}>BİTİŞ</div>
-                  <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, marginTop: 4 }}>{istatistik.tarih_aralik?.bitis?.substring(0,10)}</div>
-                </div>
-              </div>
+          <VeriOzetKartlari veri={kapsama.veri} />
+          <KapsamaHaritasi veri={kapsama.veri} donem={kapsama.donem} setDonem={kapsama.setDonem} />
 
-              <div style={{ display: "flex", gap: 16 }}>
-                <div style={{ flex: 1, display: "flex", justifyContent: "center" }}>
-                  {kesintiDetayAcik && kartYillari.length > 0 && yilDetayKutusu("toplam_kesinti", "Kesinti")}
-                </div>
-                <div style={{ flex: 1, display: "flex", justifyContent: "center" }}>
-                  {sahaDetayAcik && kartYillari.length > 0 && yilDetayKutusu("tekil_saha", "Saha Sayısı")}
-                </div>
-                <div style={{ flex: 1 }} />
-                <div style={{ flex: 1 }} />
-              </div>
-            </div>
-          )}
-
-          {/* Veri Yükleme */}
+          <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
+          {/* Dosya yükle: sadece admin */}
           {kullanici.rol === "admin" && (
-            <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px", marginBottom: 24 }}>
-              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 16, color: "#0F172A" }}>📤 Günlük Veri Yükleme</div>
-              <div style={{ display: "flex", gap: 24, alignItems: "flex-end" }}>
-                <div style={{ display: "flex", gap: 16, alignItems: "flex-end" }}>
-                  <div>
-                    <div style={{ fontSize: 12, color: "#64748B", marginBottom: 6 }}>data.xlsx (birden fazla seçilebilir)</div>
-                    <input key={`data-${veriInputKey}`} type="file" accept=".xlsx" multiple onChange={e => setDataFiles(Array.from(e.target.files))} style={{ fontSize: 12 }} />
+            <Kart baslik="Dosya yükle" alt="Yükleme bitince seçim temizlenir, sonuç satırda kalır" style={{ flex: "1 1 460px" }}>
+              {(() => {
+                const satir = (ad, aciklama, girdi, eylem, i) => (
+                  <div key={ad} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 12, alignItems: "center", padding: "12px 0", borderTop: i ? "1px solid #EEF2F6" : "none" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+                      <span style={{ fontSize: 14, fontWeight: 600 }}>{ad}</span>
+                      <span style={{ fontSize: 12.5, color: "#556070" }}>{aciklama}</span>
+                      {girdi}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>{eylem}</div>
                   </div>
-                  <div>
-                    <div style={{ fontSize: 12, color: "#64748B", marginBottom: 6 }}>Cluster Kayıp Analizi (opsiyonel, birden fazla seçilebilir, tek başına da yüklenebilir)</div>
-                    <input key={`cluster-${veriInputKey}`} type="file" accept=".xlsx" multiple onChange={e => setClusterFiles(Array.from(e.target.files))} style={{ fontSize: 12 }} />
-                  </div>
-                  <button onClick={veriYukle} disabled={yukleniyor}
-                    style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6, padding: "10px 20px", fontSize: 13, cursor: "pointer", opacity: yukleniyor ? 0.7 : 1 }}>
-                    {yukleniyor ? "Yükleniyor..." : "⬆ Yükle"}
-                  </button>
-                </div>
-                <div style={{ width: 3, alignSelf: "stretch", background: "#E2E8F0" }} />
-                <div>
-                  <div style={{ fontSize: 12, color: "#64748B", marginBottom: 6 }}>AVB Raporu (opsiyonel)</div>
-                  <input key={`avb-${avbInputKey}`} type="file" accept=".xlsx" multiple onChange={e => setAvbFiles(Array.from(e.target.files))} style={{ fontSize: 12 }} />
-                  <button onClick={avbYukle} disabled={yukleniyor || avbFiles.length === 0}
-                    style={{ marginTop: 6, background: "#1D9E75", color: "#fff", border: "none",
-                    borderRadius: 6, padding: "6px 14px", fontSize: 12, cursor: "pointer",
-                    opacity: (yukleniyor || avbFiles.length === 0) ? 0.5 : 1 }}>
-                    AVB Yükle
-                  </button>
-                </div>
-                <div style={{ width: 3, alignSelf: "stretch", background: "#E2E8F0" }} />
-                <div>
-                  <div style={{ fontSize: 12, color: "#64748B", marginBottom: 6 }}>Referans Excel (tüm sheetler)</div>
-                  <input key={`referans-${referansInputKey}`} type="file" accept=".xlsx" onChange={e => setReferansFile(e.target.files[0])} style={{ fontSize: 12 }} />
-                  <button onClick={referansYukle} disabled={referansYukleniyor || !referansFile}
-                    style={{ marginTop: 6, background: "#EF9F27", color: "#fff", border: "none",
-                    borderRadius: 6, padding: "6px 14px", fontSize: 12, cursor: "pointer",
-                    opacity: (referansYukleniyor || !referansFile) ? 0.5 : 1 }}>
-                    {referansYukleniyor ? "Yükleniyor..." : "Referans Yükle"}
-                  </button>
-                  <button onClick={referansIndir}
-                    style={{ marginTop: 6, marginLeft: 6, background: "#fff", color: "#374151",
-                    border: "1px solid #E2E8F0", borderRadius: 6, padding: "6px 14px", fontSize: 12, cursor: "pointer" }}>
-                    ⬇ Referans İndir
-                  </button>
-                </div>
-              </div>
+                );
+                const son = (t) => t ? ` · son veri ${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}` : "";
+                const kv = kapsama.veri || {};
+                return (<>
+                  {satir("Günlük data + Cluster kayıp", `data.xlsx ve Cluster Kayıp Analizi · birden çok dosya, biri tek başına da yüklenebilir${son(kv.son_gunluk)}`,
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
+                      <label style={{ fontSize: 12, color: "#556070", display: "flex", flexDirection: "column", gap: 4 }}>data.xlsx
+                        <input key={`data-${veriInputKey}`} type="file" accept=".xlsx" multiple onChange={e => setDataFiles(Array.from(e.target.files))} /></label>
+                      <label style={{ fontSize: 12, color: "#556070", display: "flex", flexDirection: "column", gap: 4 }}>Cluster kayıp
+                        <input key={`cluster-${veriInputKey}`} type="file" accept=".xlsx" multiple onChange={e => setClusterFiles(Array.from(e.target.files))} /></label>
+                    </div>,
+                    <Btn ana onClick={veriYukle} disabled={yukleniyor}>{yukleniyor ? "Yükleniyor…" : "Yükle"}</Btn>, 0)}
+                  {satir("AVB raporu", `AVB_RAPORU_*.xlsx · ay içi kümülatif${son(kv.avb_son)}`,
+                    <input key={`avb-${avbInputKey}`} type="file" accept=".xlsx" multiple onChange={e => setAvbFiles(Array.from(e.target.files))} style={{ marginTop: 4 }} />,
+                    <Btn ana onClick={avbYukle} disabled={yukleniyor || avbFiles.length === 0}>AVB yükle</Btn>, 1)}
+                  {satir("Revize", "revize_YYYY.xlsx · yıl kapsamı değişince karşılaştırır",
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
+                      <select aria-label="Revize yılı" value={revizeYuklemeYil} onChange={e => setRevizeYuklemeYil(e.target.value)}>
+                        <option value="">Otomatik (dosyadaki Tarih)</option>
+                        {[...yilSecenekleri].sort((a, b) => b - a).map(y => <option key={y} value={y}>{y}</option>)}
+                      </select>
+                      <input type="file" accept=".xlsx" onChange={e => setRevizeYuklemeFile(e.target.files[0])} />
+                    </div>,
+                    <Btn ana onClick={revizeYukle} disabled={revizeYukleniyor}>{revizeYukleniyor ? "Yükleniyor…" : "Revize yükle"}</Btn>, 2)}
+                  {satir("Referans", `referans.xlsx · saha bilgileri (tüm sheetler)${kv.referans ? ` · son yükleme ${kv.referans.slice(8, 10)}.${kv.referans.slice(5, 7)}.${kv.referans.slice(0, 4)} ${kv.referans.slice(11, 16)}` : ""}`,
+                    <input key={`referans-${referansInputKey}`} type="file" accept=".xlsx" onChange={e => setReferansFile(e.target.files[0])} style={{ marginTop: 4 }} />,
+                    <Btn ana onClick={referansYukle} disabled={referansYukleniyor || !referansFile}>{referansYukleniyor ? "Yükleniyor…" : "Referans yükle"}</Btn>, 3)}
+                </>);
+              })()}
               {yuklemeDurum && (
-                <div style={{ marginTop: 12, padding: "10px 14px", borderRadius: 6, fontSize: 13,
-                  background: yuklemeDurum.basarili ? "#EAF3DE" : "#FCEBEB",
-                  color: yuklemeDurum.basarili ? "#2E6B0E" : "#9B1C1C" }}>
+                <div style={{ marginTop: 10, padding: "10px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 600,
+                  background: yuklemeDurum.basarili ? "#E6F4F1" : "#FDECEC", color: yuklemeDurum.basarili ? "#0F766E" : "#B91C1C" }}>
                   {yuklemeDurum.basarili
                     ? yuklemeDurum.avb
                       ? `✓ AVB Yüklendi — Ham Eklenen: ${yuklemeDurum.avb.ham_eklenen} · Atlanan: ${yuklemeDurum.avb.ham_atlanan} · Bölge: ${yuklemeDurum.avb.bolge_eklenen} · Cluster: ${yuklemeDurum.avb.cluster_eklenen}`
-                      : `✓ Başarılı — İşlenen: ${yuklemeDurum.islenen_saha} · Eklenen: ${yuklemeDurum.eklenen} · Atlanan: ${yuklemeDurum.atlanan}`
+                      : `✓ İşlenen ${yuklemeDurum.islenen_saha} · Eklenen ${yuklemeDurum.eklenen} · Atlanan ${yuklemeDurum.atlanan}`
                     : `✗ Hata: ${yuklemeDurum.hata}`}
                   {yuklemeDurum.dosyalar?.length > 0 && ` (${yuklemeDurum.dosyalar.join(", ")})`}
                 </div>
               )}
               {referansYuklemeDurum && (
-                <div style={{ marginTop: 8, padding: "10px 14px", borderRadius: 6, fontSize: 13,
-                  background: referansYuklemeDurum.basarili ? "#EAF3DE" : "#FCEBEB",
-                  color: referansYuklemeDurum.basarili ? "#2E6B0E" : "#9B1C1C" }}>
+                <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 600,
+                  background: referansYuklemeDurum.basarili ? "#E6F4F1" : "#FDECEC", color: referansYuklemeDurum.basarili ? "#0F766E" : "#B91C1C" }}>
                   {referansYuklemeDurum.basarili ? "✓ Referans excel güncellendi" : `✗ Hata: ${referansYuklemeDurum.hata}`}
                   {referansYuklemeDurum.dosyalar?.length > 0 && ` (${referansYuklemeDurum.dosyalar.join(", ")})`}
                 </div>
               )}
-            </div>
+              {revizeYuklemeDurum && (
+                <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 600,
+                  background: revizeYuklemeDurum.basarili ? "#E6F4F1" : "#FDECEC", color: revizeYuklemeDurum.basarili ? "#0F766E" : "#B91C1C" }}>
+                  {revizeYuklemeDurum.basarili
+                    ? `✓ Revize ${revizeYuklemeDurum.yil ? revizeYuklemeDurum.yil + " — " : ""}Eklenen: ${revizeYuklemeDurum.eklenen}, Güncellenen: ${revizeYuklemeDurum.guncellenen}${revizeYuklemeDurum.birlestirilen ? `, Aynı saha-gün (en uzun kesinti kaldı): ${revizeYuklemeDurum.birlestirilen}` : ""}${revizeYuklemeDurum.silinen ? `, Revizede olmadığı için silinen: ${revizeYuklemeDurum.silinen}` : ""}`
+                    : `✗ Hata: ${revizeYuklemeDurum.hata}`}
+                </div>
+              )}
+            </Kart>
           )}
-          {/* Revize İndir */}
-          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px", display: "flex", gap: 24 }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 16, color: "#0F172A" }}>⬇ Revize İndir</div>
-              <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
-                <div>
-                  <div style={{ fontSize: 12, color: "#64748B", marginBottom: 6 }}>Week filtresi (opsiyonel, örn: W21,W22)</div>
-                  <input type="text" value={weekFiltresi} onChange={e => setWeekFiltresi(e.target.value)}
-                    placeholder="W21,W22" style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, width: 180 }} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: "#64748B", marginBottom: 6 }}>Yıl</div>
-                  <select value={indirilecekYil} onChange={e => setIndirilecekYil(e.target.value)}
-                    style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
-                    {yilSecenekleri.map(y => <option key={y} value={y}>{y}</option>)}
-                  </select>
-                </div>
-                <button onClick={revizeIndir} disabled={indiriliyor}
-                  style={{ background: "#1D9E75", color: "#fff", border: "none", borderRadius: 6, padding: "10px 20px", fontSize: 13, cursor: "pointer", opacity: indiriliyor ? 0.7 : 1 }}>
-                  {indiriliyor ? "Hazırlanıyor..." : "⬇ İndir"}
-                </button>
-              </div>
-            </div>
-            {/* Revize Yükle: sadece admin (görüntüleyen/yetkili görmez) */}
-            {kullanici?.rol === "admin" && (<>
-            <div style={{ width: 3, background: "#E2E8F0" }} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 16, color: "#0F172A" }}>⬆ Revize Yükle</div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <select value={revizeYuklemeYil} onChange={e => setRevizeYuklemeYil(e.target.value)}
-                style={{ padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
-                <option value="">Otomatik (dosyadaki Tarih)</option>
-                {[...yilSecenekleri].sort((a, b) => b - a).map(y => <option key={y} value={y}>{y}</option>)}
-              </select>
-              <input type="file" accept=".xlsx" onChange={e => setRevizeYuklemeFile(e.target.files[0])} />
-              <button onClick={revizeYukle} disabled={revizeYukleniyor}
-                style={{ padding: "10px 20px", background: "#1D9E75", color: "#fff", border: "none", fontSize: 13, cursor: "pointer" }}>
-                {revizeYukleniyor ? "Yükleniyor..." : "Revize Yükle"}
-              </button>
-            </div>
-            {revizeYuklemeDurum && (
-              <div style={{ marginTop: 8, fontSize: 12, color: revizeYuklemeDurum.basarili ? "#16A34A" : "#DC2626" }}>
-                {revizeYuklemeDurum.basarili
-                  ? `${revizeYuklemeDurum.yil ? revizeYuklemeDurum.yil + " — " : ""}Eklenen: ${revizeYuklemeDurum.eklenen}, Güncellenen: ${revizeYuklemeDurum.guncellenen}${revizeYuklemeDurum.birlestirilen ? `, Aynı saha-gün (en uzun kesinti kaldı): ${revizeYuklemeDurum.birlestirilen}` : ""}${revizeYuklemeDurum.silinen ? `, Revizede olmadığı için silinen: ${revizeYuklemeDurum.silinen}` : ""}`
-                  : `Hata: ${revizeYuklemeDurum.hata}`}
-              </div>
-            )}
-          </div>
-            </>)}
-        </div>
 
-          {/* Yansımayan Sahalar İndir */}
-          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12,
-            padding: "14px 20px", marginTop: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>Sw Kaynaklı Tarafımıza Yansımayan Sahalar</div>
-            <button onClick={yansimayanSahalarIndir} disabled={yansimayanIndiriliyor}
-              style={{ padding: "6px 14px", background: "#1D9E75", color: "#fff", border: "none",
-                borderRadius: 6, cursor: "pointer", fontSize: 12, opacity: yansimayanIndiriliyor ? 0.7 : 1 }}>
-              {yansimayanIndiriliyor ? "Hazırlanıyor..." : "⬇ Excel İndir"}
-            </button>
+          <HazirDosyalar veri={kapsama.veri}
+            revize={{ yil: indirilecekYil, setYil: setIndirilecekYil, yillar: yilSecenekleri, week: weekFiltresi, setWeek: setWeekFiltresi, indir: revizeIndir, indiriliyor }}
+            satirlar={[
+              { ad: "Sw kaynaklı tarafımıza yansımayan sahalar", kapsam: "Güncel liste", indir: yansimayanSahalarIndir, bekle: yansimayanIndiriliyor },
+              { ad: "Akü takip listesi", kapsam: "Tüm yıllar", indir: () => dosyaIndir("/aku/excel-indir", "aku_analiz.xlsx") },
+              { ad: "Sıcaklık takip listesi", kapsam: "Tüm yıllar", indir: () => dosyaIndir("/sicaklik/excel-indir", "sicaklik_analiz.xlsx") },
+              { ad: "KPI trafik availability", kapsam: kapsama.veri?.kpi_son ? `→ ${kapsama.veri.kpi_son.slice(8, 10)}.${kapsama.veri.kpi_son.slice(5, 7)}.${kapsama.veri.kpi_son.slice(0, 4)}` : "—", indir: () => dosyaIndir("/kpi/excel-indir", "KPI_Trafik_Availability.xlsx") },
+              { ad: "Referans", kapsam: "Saha bilgileri", guncel: kapsama.veri?.referans ? `${kapsama.veri.referans.slice(8, 10)}.${kapsama.veri.referans.slice(5, 7)} ${kapsama.veri.referans.slice(11, 16)}` : null, indir: referansIndir },
+            ]} />
           </div>
 
           {/* Veri Düzenleme */}
           <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px", marginTop: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>✏️ Kesinti Kaydı Düzenleme</div>
+              <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>Kesinti kaydı düzenleme</div>
               <button onClick={() => setAramaAcik(!aramaAcik)}
                 style={{ padding: "6px 14px", background: "#185FA5", color: "#fff", border: "none",
                   borderRadius: 6, cursor: "pointer", fontSize: 12 }}>

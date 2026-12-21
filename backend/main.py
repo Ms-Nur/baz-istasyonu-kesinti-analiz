@@ -5332,6 +5332,93 @@ def kpi_not_konum(data: dict, token_data=Depends(rol_kontrol("yetkili"))):
     return {"basarili": True}
 
 
+# ---------------- Veri & İndirme: kaynak kapsama haritası (yalnız okuma) ----------------
+_KAYIP_TARIH_ON = {"mtime": None, "gunler": set()}
+
+def _cluster_kayip_gunleri():
+    """Birikmiş Cluster Kayıp dosyasındaki (3G/4G) TARIH günleri; dosya değişmedikçe önbellekten."""
+    if not os.path.exists(CLUSTER_KAYIP):
+        return set()
+    mt = os.path.getmtime(CLUSTER_KAYIP)
+    if _KAYIP_TARIH_ON["mtime"] == mt:
+        return _KAYIP_TARIH_ON["gunler"]
+    gunler = set()
+    try:
+        xl = pd.ExcelFile(CLUSTER_KAYIP)
+        for sh in xl.sheet_names:
+            d = xl.parse(sh)
+            kol = next((k for k in d.columns if str(k).strip().upper() == "TARIH"), None)
+            if kol is not None:
+                gunler |= set(pd.to_datetime(d[kol], errors="coerce").dropna().dt.strftime("%Y-%m-%d"))
+    except Exception as e:
+        print(f"[kapsama] cluster kayıp okunamadı: {e}")
+    _KAYIP_TARIH_ON.update(mtime=mt, gunler=gunler)
+    return gunler
+
+
+@app.get("/veri/kapsama")
+def veri_kapsama(donem: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Her kaynağın hangi günleri kapsadığı + son tarihler. donem: 'YYYY-MM' veya 'son30'.
+    Revize kapsamı: o yılın en kalabalık yükleme zaman damgası (revize tek seferde yazılır)."""
+    try:
+        conn = baglanti_olustur()
+        k = df_oku("SELECT tarih, yil, yukleme_tarihi FROM kesintiler", conn)
+        avb = df_oku("SELECT DISTINCT tarih FROM avb_ham", conn)
+        kpi = df_oku("SELECT DISTINCT tarih FROM kpi_trafik WHERE kpi_2g3g IS NOT NULL OR kpi_lte IS NOT NULL", conn)
+        ref = df_oku("SELECT guncelleme_tarihi AS t FROM referans_dosya", conn)
+        conn.close()
+        k["gun"] = pd.to_datetime(k["tarih"], errors="coerce").dt.strftime("%Y-%m-%d")
+        k = k.dropna(subset=["gun"])
+        revize_gun, revize_ozet = set(), []
+        for yil, g in k.groupby(k["gun"].str[:4]):
+            vc = g["yukleme_tarihi"].value_counts()
+            if vc.empty or vc.iloc[0] < 50:
+                continue
+            ts = vc.index[0]
+            rg = g[g["yukleme_tarihi"] == ts]
+            gunler = set(rg["gun"])
+            revize_gun |= gunler
+            revize_ozet.append({"yil": int(yil), "bas": min(gunler), "bit": max(gunler), "kayit": int(len(rg)), "yuklendi": ts})
+        revize_ozet.sort(key=lambda r: r["yil"])
+        # günlük data: revize batch'i dışında yazılmış satırların günleri
+        rev_ts = {r["yuklendi"] for r in revize_ozet}
+        gk = k[~k["yukleme_tarihi"].isin(rev_ts)]
+        gunluk_gun = set(gk["gun"])
+        kayip_gun = _cluster_kayip_gunleri()
+        avb_gun = set(pd.to_datetime(avb["tarih"], errors="coerce").dropna().dt.strftime("%Y-%m-%d"))
+        kpi_gun = set(pd.to_datetime(kpi["tarih"], errors="coerce").dropna().dt.strftime("%Y-%m-%d"))
+        tum_kesinti_gun = set(k["gun"])
+        son_veri = max([max(s) for s in (tum_kesinti_gun, avb_gun, kpi_gun, kayip_gun) if s] or [datetime.now().strftime("%Y-%m-%d")])
+        # dönem
+        if donem == "son30":
+            bit = pd.Timestamp(son_veri)
+            gunler = [(bit - pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(29, -1, -1)]
+        else:
+            donem = donem or son_veri[:7]
+            bas = pd.Timestamp(donem + "-01")
+            gunler = [d.strftime("%Y-%m-%d") for d in pd.date_range(bas, bas + pd.offsets.MonthEnd(0))]
+        kaynaklar = [("Günlük data", gunluk_gun, "#0369A1"), ("Revize", revize_gun, "#2563EB"),
+                     ("Cluster kayıp", kayip_gun, "#0F766E"), ("AVB raporu", avb_gun, "#7C3AED"), ("KPI", kpi_gun, "#EA580C")]
+        satirlar = [{"ad": ad, "renk": renk, "gunler": [g in s for g in gunler], "son": max(s) if s else None} for ad, s, renk in kaynaklar]
+        son_gunluk = max(gunluk_gun) if gunluk_gun else None
+        return {
+            "gunler": gunler, "satirlar": satirlar, "donem": donem, "son_veri": son_veri,
+            "son_gunluk": son_gunluk, "son_gunluk_kayit": int((gk["gun"] == son_gunluk).sum()) if son_gunluk else 0,
+            "revize": revize_ozet, "avb_son": max(avb_gun) if avb_gun else None, "kpi_son": max(kpi_gun) if kpi_gun else None,
+            "kayip_son": max(kayip_gun) if kayip_gun else None,
+            "referans": (ref["t"].iloc[0] if not ref.empty else None),
+            "toplam_kesinti": int(len(k)), "kesinti_bas": min(tum_kesinti_gun) if tum_kesinti_gun else None,
+            "kesinti_bit": max(tum_kesinti_gun) if tum_kesinti_gun else None,
+            "aylar": sorted({g[:7] for g in tum_kesinti_gun | avb_gun | kpi_gun}, reverse=True)[:24],
+            "hazir": {str(r["yil"]): ({"guncellendi": datetime.fromtimestamp(os.path.getmtime(_revize_hazir_yolu(r["yil"]))).strftime("%Y-%m-%d %H:%M"),
+                                        "boyut": os.path.getsize(_revize_hazir_yolu(r["yil"]))} if os.path.exists(_revize_hazir_yolu(r["yil"])) else None)
+                      for r in revize_ozet},
+        }
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return {"hata": str(e)}
+
+
 from fastapi.staticfiles import StaticFiles
 
 if os.path.isdir("static"):  # Docker imajında React build buraya kopyalanır
