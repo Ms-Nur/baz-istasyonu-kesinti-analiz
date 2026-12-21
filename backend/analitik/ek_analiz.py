@@ -300,44 +300,73 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
 
 # ---------------------------------------------------------------- AVB: puan kaybının kaynağı
 def avb_puan_kaybi(avb: pd.DataFrame, kes: pd.DataFrame, cluster: str, network: str, katsayi: dict = None,
-                   bolge_final: float = None, en_fazla: int = 8) -> dict:
+                   bolge_final: float = None, en_fazla: int = 8, kayip: pd.DataFrame = None) -> dict:
     """Bir cluster'ın ay içindeki her gününde, alınabilecek en yüksek günlük puana göre kaybedilen puanı
-    o gün o cluster'da yaşanan kesintilere bağlar (network'e göre 3G ya da 4G data lost en yüksek saha).
-    avb: tarih, cluster, network, gunluk_kazanilan_puan (tek ay); kes: o ayın kesintileri."""
+    o gün o cluster'da data kaybettiren sahalara bağlar.
+    Öncelik cluster kayıp dosyası (SITEID, DATA_LOST_TRAFFIC, CLUSTER_ETKI_%): kayıp sahaları ve clustera etki %'si
+    oradan gelir; sahanın o gün revize/günlük datada kesinti kaydı yoksa "iş emri yansımamış" diye işaretlenir.
+    Kayıp dosyasında o gün veri yoksa kesinti kayıtlarına (etki3g/etki4g) bakılır."""
     a = avb[(avb['cluster'] == cluster) & (avb['network'] == network)].copy()
     if a.empty:
         return {"hata": "Bu cluster için AVB verisi yok."}
     a['puan'] = pd.to_numeric(a['gunluk_kazanilan_puan'], errors='coerce').fillna(0)
     tam = float(pd.to_numeric(avb['gunluk_kazanilan_puan'], errors='coerce').max() or 0)
     kol = 'data3g' if network.upper().startswith('2G') else 'data4g'
+    ek_kol = 'etki3g' if kol == 'data3g' else 'etki4g'
     k = kes.copy()
     cd = k['cluster_dagilimi'].fillna('').astype(str)
     k = k[(cd == cluster) | cd.str.startswith(cluster + ' ')]
     k[kol] = pd.to_numeric(k[kol], errors='coerce').fillna(0)
     k['sure'] = pd.to_numeric(k['kesinti_sure_saat'], errors='coerce').fillna(0)
+    kp = None
+    if kayip is not None and not kayip.empty:
+        kp = kayip[(kayip['CLUSTER'].astype(str) == cluster)].copy()
+        kp['tarih'] = pd.to_datetime(kp['TARIH'], errors='coerce').dt.strftime('%Y-%m-%d')
+        kp['etki'] = pd.to_numeric(kp['CLUSTER_ETKI_%'], errors='coerce').fillna(0)
+        kp['lost'] = pd.to_numeric(kp['DATA_LOST_TRAFFIC'], errors='coerce').fillna(0)
+        kp = kp[kp['lost'] > 0]
     kayiplar = []
     for _, r in a.sort_values('tarih').iterrows():
-        kayip = round(tam - r['puan'], 4)
-        if kayip <= 1e-9:
+        kayip_p = round(tam - r['puan'], 4)
+        if kayip_p <= 1e-9:
             continue
-        g = k[k['tarih'] == r['tarih']].sort_values(kol, ascending=False)
         t = str(r['tarih'])
-        if g.empty:
-            etiket, sebep = f"{t[8:10]}.{t[5:7]} · kesinti kaydı yok (performans)", 'Diğer'
-        else:
-            ilk = g.iloc[0]
-            ek = f" +{len(g) - 1} saha" if len(g) > 1 else ""
-            sure_tr = f"{ilk['sure']:.1f}".replace('.', ',')
-            etiket = f"{t[8:10]}.{t[5:7]} · {ilk['site_id']} {str(ilk['reason_yeni_format'] or '').strip()} · {sure_tr} sa{ek}"
-            sebep = _ust_grup(ilk.get('ust_kirilim'))
-        ek_kol = 'etki3g' if kol == 'data3g' else 'etki4g'
+        g = k[k['tarih'] == t].sort_values(kol, ascending=False)
+        kes_siteler = set(g['site_id'])
         etkiler = []
-        for _, x in g.head(10).iterrows():
-            e = pd.to_numeric(pd.Series([x.get(ek_kol)]), errors='coerce').iloc[0]
-            etkiler.append({"site_id": x['site_id'], "etki": None if pd.isna(e) else round(float(e), 1),
-                            "sebep": str(x.get('reason_yeni_format') or ''), "sure": round(float(x['sure']), 1)})
-        kayiplar.append({"tarih": t, "etiket": etiket, "kayip": kayip, "grup": sebep,
-                         "kesinti": int(len(g)), "sahalar": g['site_id'].head(10).tolist(), "etkiler": etkiler})
+        kg = kp[kp['tarih'] == t].sort_values('etki', ascending=False) if kp is not None else pd.DataFrame()
+        if not kg.empty:
+            for _, x in kg.head(10).iterrows():
+                sid = str(x['SITEID'])
+                kr = g[g['site_id'] == sid]
+                etkiler.append({"site_id": sid, "etki": round(float(x['etki']), 1),
+                                "is_emri": bool(len(kr)),
+                                "sebep": str(kr.iloc[0]['reason_yeni_format'] or '') if len(kr) else 'İş emri yansımamış',
+                                "sure": round(float(kr.iloc[0]['sure']), 1) if len(kr) else None})
+        else:
+            for _, x in g.head(10).iterrows():
+                e = pd.to_numeric(pd.Series([x.get(ek_kol)]), errors='coerce').iloc[0]
+                etkiler.append({"site_id": x['site_id'], "etki": None if pd.isna(e) else round(float(e), 1), "is_emri": True,
+                                "sebep": str(x.get('reason_yeni_format') or ''), "sure": round(float(x['sure']), 1)})
+        if etkiler:
+            ilk = etkiler[0]
+            toplam_saha = len(kg) if not kg.empty else len(g)
+            yok = int((~kg['SITEID'].astype(str).isin(kes_siteler)).sum()) if not kg.empty else 0
+            ek = (f" +{toplam_saha - 1} saha" if toplam_saha > 1 else "") + (f" ({yok} iş emri yok)" if yok and ilk['is_emri'] else "")
+            if ilk['is_emri']:
+                sure_tr = f"{ilk['sure']:.1f}".replace('.', ',') if ilk['sure'] is not None else ''
+                etiket = f"{t[8:10]}.{t[5:7]} · {ilk['site_id']} {ilk['sebep']}{' · ' + sure_tr + ' sa' if sure_tr else ''}{ek}"
+                kr = g[g['site_id'] == ilk['site_id']]
+                sebep = _ust_grup(kr.iloc[0].get('ust_kirilim')) if len(kr) else 'Diğer'
+            else:
+                etiket = f"{t[8:10]}.{t[5:7]} · {ilk['site_id']} %{str(ilk['etki']).replace('.', ',')} · iş emri yansımamış{ek}"
+                sebep = 'İş emri yok'
+        else:
+            etiket, sebep = f"{t[8:10]}.{t[5:7]} · kayıp verisi ve kesinti kaydı yok (performans)", 'Diğer'
+        kayiplar.append({"tarih": t, "etiket": etiket, "kayip": kayip_p, "grup": sebep,
+                         "kesinti": int(len(g)), "sahalar": [e['site_id'] for e in etkiler], "etkiler": etkiler,
+                         "yansimayan": int((~kg['SITEID'].astype(str).isin(kes_siteler)).sum()) if not kg.empty else 0,
+                         "kayip_saha": int(len(kg)) if not kg.empty else int(len(g))})
     potansiyel = round(tam * len(a), 4)
     gercek = round(float(a['puan'].sum()), 4)
     sirali = sorted(kayiplar, key=lambda x: -x['kayip'])

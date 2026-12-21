@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 
 const authFetch = (url) => fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
 const p2 = (v) => (v == null ? "—" : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-const RENK = { "Enerji": "#0369A1", "HW": "#2563EB", "HW Diğer": "#7C3AED", "Transmisyon": "#0F766E", "Sıcaklık": "#EA580C", "Fiber": "#64748B", "Diğer": "#94A3B8" };
+const RENK = { "Enerji": "#0369A1", "HW": "#2563EB", "HW Diğer": "#7C3AED", "Transmisyon": "#0F766E", "Sıcaklık": "#EA580C", "Fiber": "#64748B", "İş emri yok": "#B45309", "Diğer": "#94A3B8" };
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
 export default function AvbPuanKaybi({ network = "2G-3G" }) {
@@ -30,7 +30,7 @@ export default function AvbPuanKaybi({ network = "2G-3G" }) {
 
   const satirlar = v && !v.hata ? [{ etiket: `Potansiyel (${v.gun} gün × ${p2(v.tam_puan)})`, deger: v.potansiyel, tip: "top" },
     ...v.kayiplar.map(k => ({ ...k, deger: -k.kayip, tip: "kayip" })), { etiket: "Gerçekleşen puan", deger: v.gerceklesen, tip: "son" }] : [];
-  const W = 1200, rh = 34, L = 360, R = 80;
+  const W = 1200, rh = 34, L = 440, R = 80;
   const H = satirlar.length * rh + 40;
   const mx = Math.max(0.01, v?.potansiyel || 1);
   const X = x => L + x / mx * (W - L - R);
@@ -41,7 +41,7 @@ export default function AvbPuanKaybi({ network = "2G-3G" }) {
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
         <div>
           <div style={{ fontSize: 14, fontWeight: 600, color: "#1E293B" }}>AVB puan kaybının kaynağı · {v?.cluster || cluster} · {net}{v?.ay ? ` · ${AYLAR[v.ay - 1]} ${v.yil}` : ""}</div>
-          <div style={{ fontSize: 12, color: "#64748B" }}>Her düşük puanlı gün, o gün o cluster’da en çok {net === "LTE" ? "4G" : "3G"} data kaybettiren kesintiye bağlanır. Satıra tıklayınca o günün sahaları ve clustera etki oranları açılır.</div>
+          <div style={{ fontSize: 12, color: "#64748B" }}>Her düşük puanlı gün, cluster kayıp dosyasına göre o gün clusterda en çok {net === "LTE" ? "4G" : "3G"} data kaybettiren sahaya bağlanır; revize/günlük datada kesinti kaydı yoksa “iş emri yansımamış” yazar. Satıra tıklayınca sahalar ve clustera etki oranları açılır.</div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <select aria-label="Cluster" value={v?.cluster || cluster} onChange={e => setCluster(e.target.value)} style={{ padding: "4px 10px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
@@ -73,14 +73,18 @@ export default function AvbPuanKaybi({ network = "2G-3G" }) {
           </svg>
           {acik != null && satirlar[acik]?.sahalar?.length > 0 && (
             <div style={{ fontSize: 12.5, background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "8px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
-              <div><b>{satirlar[acik].tarih.split("-").reverse().join(".")}</b> · {satirlar[acik].kesinti} kesinti · clustera etki oranı = sahanın, o gün cluster’da kaybedilen {net === "LTE" ? "4G" : "3G"} trafikteki payı</div>
+              <div><b>{satirlar[acik].tarih.split("-").reverse().join(".")}</b> · data kaybı olan {satirlar[acik].kayip_saha ?? satirlar[acik].sahalar.length} saha
+                {satirlar[acik].yansimayan > 0 && <> · <b style={{ color: "#B45309" }}>{satirlar[acik].yansimayan} sahada iş emri yansımamış</b></>}
+                <span style={{ color: "#556070" }}> · clustera etki = sahanın o gün cluster’da kaybedilen {net === "LTE" ? "4G" : "3G"} trafikteki payı (cluster kayıp dosyası)</span></div>
               <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                {(satirlar[acik].etkiler || satirlar[acik].sahalar.map(x => ({ site_id: x }))).map(e => (
-                  <div key={e.site_id} style={{ display: "grid", gridTemplateColumns: "70px 1fr 64px 150px", gap: 10, alignItems: "center" }}>
+                {(satirlar[acik].etkiler || satirlar[acik].sahalar.map(x => ({ site_id: x, is_emri: true }))).map(e => (
+                  <div key={e.site_id} style={{ display: "grid", gridTemplateColumns: "70px 1fr 64px 190px", gap: 10, alignItems: "center" }}>
                     <b>{e.site_id}</b>
-                    <span style={{ height: 8, background: "#E2E8F0", borderRadius: 4, overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${Math.min(100, e.etki || 0)}%`, background: "#B91C1C" }} /></span>
-                    <span style={{ textAlign: "right", fontWeight: 700, color: "#B91C1C" }}>{e.etki != null ? `%${String(e.etki).replace(".", ",")}` : "—"}</span>
-                    <span style={{ color: "#556070" }}>{e.sebep || ""}{e.sure != null ? ` · ${String(e.sure).replace(".", ",")} sa` : ""}</span>
+                    <span style={{ height: 8, background: "#E2E8F0", borderRadius: 4, overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${Math.min(100, e.etki || 0)}%`, background: e.is_emri === false ? "#B45309" : "#B91C1C" }} /></span>
+                    <span style={{ textAlign: "right", fontWeight: 700, color: e.is_emri === false ? "#B45309" : "#B91C1C" }}>{e.etki != null ? `%${String(e.etki).replace(".", ",")}` : "—"}</span>
+                    {e.is_emri === false
+                      ? <span style={{ justifySelf: "start", fontSize: 11.5, fontWeight: 700, color: "#B45309", background: "#FEF3E2", borderRadius: 999, padding: "2px 8px" }}>İş emri yansımamış</span>
+                      : <span style={{ color: "#556070" }}>{e.sebep || ""}{e.sure != null ? ` · ${String(e.sure).replace(".", ",")} sa` : ""}</span>}
                   </div>))}
               </div>
             </div>)}

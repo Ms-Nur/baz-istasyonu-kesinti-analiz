@@ -5216,7 +5216,16 @@ def avb_puan_kaybi_ep(cluster: str = None, network: str = '2G-3G', yil: int = No
         co_ay, bo_ay = ay_raporu(co), ay_raporu(bo)
         katsayi = {r['cluster']: float(r['cluster_katsayisi']) for _, r in co_ay.iterrows()} if not co_ay.empty else None
         final = float(bo_ay['aylik_final_puan'].iloc[0]) if not bo_ay.empty else None
-        sonuc = _ek.avb_puan_kaybi(avb, kes, cluster, network, katsayi, final)
+        kayip_df = None
+        if os.path.exists(CLUSTER_KAYIP):
+            try:
+                sayfa = '3G' if network.upper().startswith('2G') else '4G'
+                kayip_df = pd.read_excel(CLUSTER_KAYIP, sheet_name=sayfa)
+                kd = pd.to_datetime(kayip_df['TARIH'], errors='coerce')
+                kayip_df = kayip_df[(kd >= bas) & (kd < bit)]
+            except Exception:
+                kayip_df = None
+        sonuc = _ek.avb_puan_kaybi(avb, kes, cluster, network, katsayi, final, kayip=kayip_df)
         sonuc.update({"yil": yil, "ay": ay, "clusterlar": cluster_listesi})
         return sonuc
     except Exception as e:

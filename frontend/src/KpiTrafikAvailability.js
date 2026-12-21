@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import KpiGunNot, { KpiBullet, KpiAylikKarsilastirma } from "./KpiGunNot";
+import KpiGunNot, { KpiBullet } from "./KpiGunNot";
 import { BOLGE } from "./config";
 
 const API = "";
@@ -1220,7 +1220,6 @@ export default function KpiTrafikAvailability({ rol }) {
 
       {kpiSekme === "aylik" && (
         <div>
-          <KpiAylikKarsilastirma veri={kpiAylikMedian.veri} referansMap={referansMap} />
           <KpiBullet veri={kpiAylikMedian.veri} referansMap={referansMap} />
           <h3 style={kpiBaslikStil}>Aylık Median — 2G3G / LTE Traffic Availability</h3>
           <AylikMedianTablosu veri={kpiAylikMedian.veri} yillar={tabloYillar} />
