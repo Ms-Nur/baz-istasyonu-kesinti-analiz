@@ -86,3 +86,19 @@ export const gunFarki = (a, b) => (a && b ? Math.round((new Date(b) - new Date(a
 
 // %99,986 biçimi
 export const yuzde = (v, h = 3) => (v == null ? "—" : `%${Number(v).toFixed(h).replace(".", ",")}`);
+
+// Basit sütun grafik (taslak stili). veri: [{etiket, deger, renk}]
+export function SutunGrafik({ veri, yukseklik = 170, birim = "" }) {
+  const max = Math.max(1, ...veri.map((d) => d.deger));
+  return (
+    <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: yukseklik, padding: "6px 0 0" }}>
+      {veri.map((d) => (
+        <div key={d.etiket} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, minWidth: 0 }} title={`${d.etiket}: ${d.deger}${birim}`}>
+          <span style={{ fontSize: 11, fontWeight: 600, color: "#334155" }}>{d.deger}</span>
+          <span style={{ width: "100%", maxWidth: 46, height: Math.max(2, (d.deger / max) * (yukseklik - 44)), background: d.renk || "#0369A1", borderRadius: "4px 4px 0 0" }} />
+          <span style={{ fontSize: 11, color: "#556070", whiteSpace: "nowrap" }}>{d.etiket}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

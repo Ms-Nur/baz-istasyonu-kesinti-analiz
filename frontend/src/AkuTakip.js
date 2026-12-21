@@ -1,3 +1,4 @@
+import { Tiles, Tile, Kart, SutunGrafik } from "./ui";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import BackupIhtiyac from "./BackupIhtiyac";
 
@@ -789,24 +790,27 @@ export default function AkuTakip({ rol, hedefSaha }) {
       ) : (
       <>
 
-      {/* Özet Kartlar */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 20 }}>
-        {[
-          { label: "Toplam Saha", value: ozet.toplam, renk: "#185FA5", bg: "#EBF3FF" },
-          { label: "🔴 Kritik", value: ozet.kritik, renk: "#9B1C1C", bg: "#FCEBEB" },
-          { label: "⚠️ Tekrar Uyarı", value: ozet.tekrarUyari, renk: "#7B4000", bg: "#FFF3CD" },
-          { label: "🟡 Uyarı", value: ozet.uyari, renk: "#7B4000", bg: "#FEF9C3" },
-          { label: "🔵 Takip Ediliyor", value: ozet.takipEdiliyor, renk: "#1E40AF", bg: "#EFF6FF" },
-          { label: "📌 Manuel", value: veriler.filter(s => s.manuel && s.durum === "Manuel").length, renk: "#7B4000", bg: "#FFF8F0" },
-        ].map((k, i) => (
-          <div key={i} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "12px 14px", cursor: i > 0 ? "pointer" : "default", display: "flex", flexDirection: "column", gap: 6 }}
-            onClick={() => i > 0 && setFiltre(["Tümü", "Kritik", "Tekrar Uyarı", "Uyarı", "Takip Ediliyor"][i])}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".04em" }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: k.renk, flexShrink: 0 }} />{k.label.replace(/^[^\wÇĞİÖŞÜçğıöşü(]+\s/u, "")}</div>
-            <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, color: k.renk }}>{k.value}</div>
-          </div>
-        ))}
-      </div>
+      {/* Özet Kartlar (taslak) */}
+      {(() => {
+        const liste = veriler.filter((v) => !v.manuel);
+        const bekleyen = liste.filter((v) => (v.durum === "Kritik" || v.durum === "Tekrar Uyarı") && !v.son_not).length;
+        const kritikOrt = liste.filter((v) => v.durum === "Kritik" && v.ort_backup_dk != null).map((v) => v.ort_backup_dk).sort((a, b) => a - b);
+        const med = kritikOrt.length ? kritikOrt[Math.floor(kritikOrt.length / 2)] : null;
+        const kova = [["0–30", 0, 30], ["30–60", 30, 60], ["60–90", 60, 90], ["90–120", 90, 120], ["120+", 120, 1e9]];
+        const hist = kova.map(([e, a, b]) => ({ etiket: e, deger: liste.filter((v) => v.ort_backup_dk != null && v.ort_backup_dk >= a && v.ort_backup_dk < b).length, renk: b <= 60 ? "#B91C1C" : "#0369A1" }));
+        return (<>
+          <Tiles>
+            <Tile etiket="Takipteki saha" deger={liste.length} baglam={`Uyarı ${ozet.uyari} · Takip ediliyor ${ozet.takipEdiliyor}`} chip={`Kritik ${ozet.kritik}`} chipTur="bad" onClick={() => setFiltre("Kritik")} aktif={filtre === "Kritik"} />
+            <Tile etiket="Aksiyon bekleyen" deger={bekleyen} baglam="Not girilmemiş kritik / tekrar uyarı sahası" chip="Öncelik" chipTur="bad" />
+            <Tile etiket="Tekrar uyarı" deger={ozet.tekrarUyari} baglam="Aksiyon sonrası backup yine 1 saatin altında" chip="İzle" chipTur="warn" onClick={() => setFiltre("Tekrar Uyarı")} aktif={filtre === "Tekrar Uyarı"} />
+            <Tile etiket="Kritik sahalarda backup" deger={med != null ? Math.round(med) : "—"} birim="dk" baglam="Son 3 kesinti ortalamasının medyanı" />
+          </Tiles>
+          <Kart baslik="Son 3 ortalama backup dağılımı" alt="Saha sayısı · dakika aralığına göre"
+            sag={<span style={{ fontSize: 12.5, color: "#556070" }}><span style={{ color: "#B91C1C" }}>■</span> ≤ 60 dk <span style={{ color: "#0369A1", marginLeft: 10 }}>■</span> Diğer</span>}>
+            <SutunGrafik veri={hist} yukseklik={150} />
+          </Kart>
+        </>);
+      })()}
 
       {/* Filtreler */}
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>

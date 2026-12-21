@@ -1,3 +1,4 @@
+import { Tiles, Tile, Kart, SutunGrafik } from "./ui";
 import { useState, useEffect } from "react";
 
 const API = "";
@@ -188,28 +189,26 @@ export default function SicaklikTakip({ rol }) {
   return (
     <div style={{ fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
 
-      {/* Özet Kartlar */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 20 }}>
-        {[
-          { label: "Toplam Saha", value: ozet.toplam, renk: "#185FA5", bg: "#EBF3FF", onClick: null },
-          { label: "🔴 Kritik (3+)", value: ozet.kritik, renk: "#9B1C1C", bg: "#FCEBEB", onClick: () => setFiltre("Kritik") },
-          { label: "⚠️ Tekrar Uyarı", value: ozet.tekrarUyari, renk: "#7B4000", bg: "#FFF3CD", onClick: () => setFiltre("Tekrar Uyarı") },
-          { label: "🟡 Riskli (2)", value: ozet.riskli, renk: "#7B4000", bg: "#FEF9C3", onClick: () => setFiltre("Riskli") },
-          { label: "🔵 Uyarı (1)", value: ozet.uyari, renk: "#1E40AF", bg: "#EFF6FF", onClick: () => setFiltre("Uyarı") },
-          { label: "🟢 Takip Ediliyor", value: ozet.takipEdiliyor, renk: "#2E6B0E", bg: "#EAF3DE", onClick: () => setFiltre("Takip Ediliyor") },
-          { label: "📌 Manuel", value: veriler.filter(s => s.manuel && s.risk === "Manuel").length, renk: "#7B4000", bg: "#FFF8F0", onClick: null },
-          { label: "🔁 Ortak Kritik (Tüm Yıllar)", value: ortakKritikSahalar.length, renk: "#6B21A8", bg: "#F3E8FF", onClick: () => setOrtakKritikAcik(true) },
-        ].map((k, i) => (
-          <div key={i} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "12px 14px",
-            cursor: k.onClick ? "pointer" : "default", display: "flex", flexDirection: "column", gap: 6 }}
-            onClick={() => k.onClick && k.onClick()}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".04em" }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: k.renk, flexShrink: 0 }} />{k.label.replace(/^[^\wÇĞİÖŞÜçğıöşü(]+\s/u, "")}
-            </div>
-            <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, color: k.renk }}>{k.value}</div>
-          </div>
-        ))}
-      </div>
+      {/* Özet Kartlar (taslak) */}
+      {(() => {
+        const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+        const aylik = AYLAR.map((a) => veriler.reduce((t, v) => t + (v.aylik_dagilim?.[a] || 0), 0));
+        const toplamK = veriler.reduce((t, v) => t + (v.kesinti_sayisi || 0), 0);
+        const yaz = aylik[5] + aylik[6] + aylik[7];
+        return (<>
+          <Tiles>
+            <Tile etiket="Sıcaklık kesintisi" deger={toplamK.toLocaleString("tr-TR")} baglam={`${seciliYil ?? "Tüm yıllar"} · ${ozet.toplam} tekil saha`} />
+            <Tile etiket="Kritik (3+)" deger={ozet.kritik} baglam={`Riskli ${ozet.riskli} · Uyarı ${ozet.uyari} · Takip ${ozet.takipEdiliyor}`} chip="Listele" chipTur="bad" onClick={() => setFiltre("Kritik")} aktif={filtre === "Kritik"} />
+            <Tile etiket="Tekrar uyarısı" deger={ozet.tekrarUyari} baglam="Aksiyon sonrası yeniden sıcaklık kesintisi" chip="İzle" chipTur="warn" onClick={() => setFiltre("Tekrar Uyarı")} aktif={filtre === "Tekrar Uyarı"} />
+            <Tile etiket="Ortak kritik saha" deger={ortakKritikSahalar.length} baglam="Akü + sıcaklık birlikte (tüm yıllar)" chip="Öncelik" chipTur="bad" onClick={() => setOrtakKritikAcik(true)} />
+            <Tile etiket="Yaz ayları payı" deger={toplamK ? `%${Math.round((yaz / toplamK) * 100)}` : "—"} baglam="Haziran–Ağustos" />
+          </Tiles>
+          <Kart baslik="Aylık sıcaklık kesintisi" alt={`Kesinti adedi · ${seciliYil ?? "tüm yıllar"}`}
+            sag={<span style={{ fontSize: 12.5, color: "#556070" }}><span style={{ color: "#EA580C" }}>■</span> Yaz ayları <span style={{ color: "#94A3B8", marginLeft: 10 }}>■</span> Diğer aylar</span>}>
+            <SutunGrafik veri={AYLAR.map((a, i) => ({ etiket: a.slice(0, 3), deger: aylik[i], renk: i >= 5 && i <= 7 ? "#EA580C" : "#94A3B8" }))} />
+          </Kart>
+        </>);
+      })()}
 
       {/* Filtreler */}
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>

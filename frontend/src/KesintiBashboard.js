@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import DashEk, { UstKategoriDumbbell } from "./DashEk";
+import { Tiles, Tile } from "./ui";
 import HaftalikRapor from "./HaftalikRapor";
 import "leaflet/dist/leaflet.css";
 import IL_GEOJSON from "./ilGeoJSON";
@@ -782,14 +783,24 @@ const aySecimYapIlce = async (ay) => {
       {aktifSekme === "genel" && yilOzet && (
         <div>
           {/* KPI Kartları */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 20 }}>
-            <KpiKart label="Toplam Kesinti" value={(ayDetay || yilOzet).toplam_kesinti.toLocaleString("tr-TR")}
-              sub={seciliAyGenel ? `${seciliAyGenel} · Tümü: ${yilOzet.toplam_kesinti.toLocaleString("tr-TR")}` : karsiYil ? `${aktifYil - 1}: ${karsiYil.toplam_kesinti.toLocaleString("tr-TR")}` : null} />
-            <KpiKart label="Tekil Saha" value={yilOzet.tekil_saha.toLocaleString("tr-TR")} />
-            <KpiKart label="Toplam Süre" value={`${yilOzet.toplam_sure.toLocaleString("tr-TR")} sa`} />
-            <KpiKart label="Ort. Süre" value={`${yilOzet.ort_sure} sa`}
-              renk={yilOzet.ort_sure > (karsiYil?.ort_sure || 0) ? "#E24B4A" : "#1D9E75"} />
-          </div>
+          {(() => {
+            const yuz = (n, o) => (o ? Math.round(((n - o) / o) * 1000) / 10 : null);
+            const ch = (d, tersIyi = true) => d == null ? [null] : [`${d > 0 ? "+" : d < 0 ? "−" : "±"}%${Math.abs(d).toLocaleString("tr-TR")}`, (tersIyi ? d <= 0 : d >= 0) ? "ok" : "warn"];
+            const [c1, t1] = seciliAyGenel ? [null] : ch(yuz(yilOzet.toplam_kesinti, karsiYil?.toplam_kesinti));
+            const [c2, t2] = ch(yuz(yilOzet.tekil_saha, karsiYil?.tekil_saha));
+            const [c3, t3] = ch(yuz(yilOzet.toplam_sure, karsiYil?.toplam_sure));
+            const dO = karsiYil?.ort_sure != null ? Math.round((yilOzet.ort_sure - karsiYil.ort_sure) * 100) / 100 : null;
+            return (
+              <Tiles>
+                <Tile etiket="Kesinti" deger={(ayDetay || yilOzet).toplam_kesinti.toLocaleString("tr-TR")}
+                  baglam={seciliAyGenel ? `${seciliAyGenel} · Tümü: ${yilOzet.toplam_kesinti.toLocaleString("tr-TR")}` : karsiYil ? `${aktifYil - 1}: ${karsiYil.toplam_kesinti.toLocaleString("tr-TR")}` : ""} chip={c1} chipTur={t1} />
+                <Tile etiket="Tekil saha" deger={yilOzet.tekil_saha.toLocaleString("tr-TR")} baglam={karsiYil ? `${aktifYil - 1}: ${karsiYil.tekil_saha.toLocaleString("tr-TR")}` : "En az bir kez kesilen saha"} chip={c2} chipTur={t2} />
+                <Tile etiket="Toplam süre" deger={yilOzet.toplam_sure.toLocaleString("tr-TR")} birim="saat" baglam={karsiYil ? `${aktifYil - 1}: ${karsiYil.toplam_sure.toLocaleString("tr-TR")} sa` : ""} chip={c3} chipTur={t3} />
+                <Tile etiket="Ort. kesinti süresi" deger={String(yilOzet.ort_sure).replace(".", ",")} birim="saat" baglam={karsiYil ? `${aktifYil - 1}: ${String(karsiYil.ort_sure).replace(".", ",")} sa` : ""}
+                  chip={dO == null ? null : `${dO > 0 ? "+" : dO < 0 ? "−" : "±"}${Math.abs(dO).toFixed(2).replace(".", ",")}`} chipTur={dO > 0 ? "warn" : "ok"} />
+              </Tiles>
+            );
+          })()}
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
             {/* Reason Dağılımı */}

@@ -1,3 +1,4 @@
+import { Tiles, Tile } from "./ui";
 import { useState, useEffect, useRef } from "react";
 const API = "";
 const authFetch = (url, options = {}) => {
@@ -214,17 +215,29 @@ export default function AksiyonTakip() {
         </div>
       </div>
 
-      {/* Özet Kartlar */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 24 }}>
-        {Object.entries(toplamlar).map(([key, value]) => (
-          <div key={key} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".04em" }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: RENK[key] }} />{ETIKET[key]}</div>
-            <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 28, fontWeight: 600, color: RENK[key] }}>{value}</div>
-            <div style={{ fontSize: 11.5, color: "#556070" }}>toplam aksiyon</div>
-          </div>
-        ))}
-      </div>
+      {/* Özet Kartlar (taslak) */}
+      {(() => {
+        const ayT = (ay) => Object.values(aylikVeri[ay] || {}).reduce((a, b) => a + b, 0);
+        const yilT = aylar.reduce((t, ay) => t + ayT(ay), 0);
+        const dolu = aylar.filter((ay) => ayT(ay) > 0);
+        const sonAy = dolu[dolu.length - 1];
+        const oncekiAy = sonAy ? aylar[aylar.indexOf(sonAy) - 1] : null;
+        const fark = sonAy && oncekiAy ? ayT(sonAy) - ayT(oncekiAy) : null;
+        const akuT = kategoriler.filter((k) => k.tip === "aku").reduce((t, k) => t + aylar.reduce((x, ay) => x + aylikVeri[ay][k.anahtar], 0), 0);
+        const sicT = yilT - akuT;
+        const enSik = [...kategoriler].map((k) => [k, aylar.reduce((x, ay) => x + aylikVeri[ay][k.anahtar], 0)]).sort((a, b) => b[1] - a[1])[0];
+        const AYAD = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+        return (
+          <Tiles>
+            <Tile etiket={`${aktifYil} toplam aksiyon`} deger={yilT} baglam={`${dolu.length} ayda aksiyon girildi`} />
+            <Tile etiket={sonAy ? `${AYAD[Number(sonAy.slice(5, 7)) - 1]} aksiyonu` : "Son ay"} deger={sonAy ? ayT(sonAy) : 0}
+              baglam={oncekiAy ? `Önceki ay ${ayT(oncekiAy)}` : "Son aksiyon girilen ay"}
+              chip={fark == null ? null : `${fark > 0 ? "+" : fark < 0 ? "−" : "±"}${Math.abs(fark)}`} chipTur={fark > 0 ? "ok" : "mut"} />
+            <Tile etiket="Akü / klima" deger={`${akuT} / ${sicT}`} baglam="Akü aksiyonu / klima aksiyonu" />
+            <Tile etiket="En sık aksiyon" deger={enSik && enSik[1] > 0 ? enSik[1] : "—"} baglam={enSik && enSik[1] > 0 ? enSik[0].label : "Henüz aksiyon yok"} />
+          </Tiles>
+        );
+      })()}
 
       {/* Grafik + Ay Bazlı Detay — ikisi birlikte tek PNG olarak indirilebilir */}
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
@@ -242,7 +255,7 @@ export default function AksiyonTakip() {
           {Object.entries(ETIKET).map(([key, label]) => (
             <div key={key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
               <div style={{ width: 12, height: 12, borderRadius: 2, background: RENK[key] }} />
-              {label}
+              {label} <b style={{ marginLeft: 2 }}>{toplamlar[key]}</b>
             </div>
           ))}
         </div>
