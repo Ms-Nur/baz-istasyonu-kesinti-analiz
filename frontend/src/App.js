@@ -594,7 +594,7 @@ function App() {
       arananSaha={arananSaha} setArananSaha={setArananSaha}
       onSifre={() => { setSifreDegistirModal(true); setSifreMesaj(""); setSifreHata(""); }}
       onCikis={() => { localStorage.removeItem("token"); localStorage.removeItem("kullanici"); setKullanici(null); }}>
-    <div style={{ fontFamily: "Segoe UI, sans-serif" }}>
+    <div style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
       {aktifEkran === "merkez" && (
         <Merkez t={PALET[tema] || PALET.koyu} authFetch={authFetch} onModul={ekranDegistir}
           onSaha={(id) => setArananSaha({ id, n: Date.now() })} />
@@ -713,7 +713,7 @@ function App() {
             </div>
           )}
           {/* Revize İndir */}
-          <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "20px", display: "flex", gap: 24 }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px", display: "flex", gap: 24 }}>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 16, color: "#0F172A" }}>⬇ Revize İndir</div>
               <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
@@ -1214,9 +1214,9 @@ function App() {
 
           {/* AVB Dashboard */}
           {avbTrend && avbBolge && (
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "20px" }}>
+            <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                <div style={{ fontWeight: 500, color: "#374151" }}>📡 AVB Dashboard</div>
+                <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>📡 AVB Dashboard</div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <select value={aktifAvbYil} onChange={e => {
                       const y = e.target.value; setAvbYil(y); setAvbCeyrek("");
@@ -1237,7 +1237,7 @@ function App() {
               </div>
 
               <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px", marginBottom: 16 }}>
-                <div style={{ fontSize: 13, fontWeight: 500, color: "#374151", marginBottom: 12 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: "#0F172A", marginBottom: 12 }}>
                   Cluster Aylık Puan Trendi ({avbNetwork} · {aktifAvbYil})
                 </div>
                 {!Array.isArray(avbTrend) ? (
@@ -1305,7 +1305,7 @@ function App() {
               </div>
               <div ref={avbBolgeRef} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px", marginBottom: 16 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, color: "#374151" }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: "#0F172A" }}>
                     Bölge Karşılaştırması — {tarihEtiket(avbBolgeTarih || avbBolge[0]?.rapor_tarihi || '')} · {avbNetwork}
                   </div>
                   <select value={avbBolgeTarih} onChange={e => { setAvbBolgeTarih(e.target.value); avbBolgeGetir(e.target.value); }}
@@ -1344,7 +1344,7 @@ function App() {
               {Array.isArray(avbCeyrekVeri) && avbCeyrekVeri.length > 0 && (
                 <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                    <div style={{ fontSize: 13, fontWeight: 500, color: "#374151" }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: "#0F172A" }}>
                       Çeyrek Bazlı Cluster Ortalama Puan ({avbNetwork})
                     </div>
                     <select value={avbCeyrek} onChange={e => setAvbCeyrek(e.target.value)}

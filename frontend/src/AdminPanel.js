@@ -475,7 +475,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
   );
 
   return (
-    <div style={{ fontFamily: "Segoe UI, sans-serif" }}>
+    <div style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
       <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B", marginBottom: 16 }}>
         ⚙️ Admin Paneli
       </div>
@@ -496,8 +496,8 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
       {/* Kullanıcı Listesi */}
       {aktifSekme === "liste" && (
-        <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px" }}>
-          <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 12 }}>
+        <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px" }}>
+          <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 12 }}>
             Kayıtlı Kullanıcılar ({kullanicilar.length})
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
@@ -561,8 +561,8 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
       {/* Kullanıcı Ekle */}
       {aktifSekme === "ekle" && (
-        <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "24px", maxWidth: 480 }}>
-          <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 16 }}>Yeni Kullanıcı Ekle</div>
+        <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "24px", maxWidth: 480 }}>
+          <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 16 }}>Yeni Kullanıcı Ekle</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div>
               <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Kullanıcı Adı</div>
@@ -607,8 +607,8 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
       {/* Şifre Sıfırla */}
       {aktifSekme === "sifre" && (
-        <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "24px", maxWidth: 480 }}>
-          <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 16 }}>Kullanıcı Şifresi Sıfırla</div>
+        <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "24px", maxWidth: 480 }}>
+          <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 16 }}>Kullanıcı Şifresi Sıfırla</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div>
               <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Kullanıcı Adı</div>
@@ -636,8 +636,8 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
       {/* Sistem */}
       {aktifSekme === "sistem" && (
-        <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "24px", maxWidth: 480 }}>
-          <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>Hazır Dosyaları Yenile</div>
+        <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "24px", maxWidth: 480 }}>
+          <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>Hazır Dosyaları Yenile</div>
           <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
             Filtresiz "Tüm Kesintiler" indirmesinde kullanılan tüm yılların hazır Excel dosyalarını
             veritabanından yeniden üretir. Export/format mantığında bir düzeltme yapıldığında
@@ -655,7 +655,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           </div>
 
           <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginBottom: 28 }}>
-            <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>İl / Cluster Yenile</div>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>İl / Cluster Yenile</div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
               DB'deki TÜM kayıtların İl/İlçe/Cluster/Cluster Dağılımı alanlarını referans.xlsx
               (SAHA BİLGİLERİ + CLUSTER DAĞILIM) baz alınarak yeniden hesaplar. Bir saha, data.xlsx
@@ -676,7 +676,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           </div>
 
           <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginBottom: 28 }}>
-            <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Mains Yenile (Arşivden - dosya seçmeden)
             </div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
@@ -714,7 +714,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           </div>
 
           <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginBottom: 28 }}>
-            <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Mains Yenile (Dosya Yükleyerek)
             </div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
@@ -744,7 +744,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           </div>
 
           <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginBottom: 28 }}>
-            <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Mains Kolonlarını Geriye Dönük Doldur
             </div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
@@ -771,7 +771,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           </div>
 
           <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20 }}>
-            <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Tarihe Göre Kesinti Sil
             </div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
@@ -794,7 +794,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           </div>
 
           <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginTop: 20 }}>
-            <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Cluster Kayıp Analizi - Tarih Sil
             </div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
@@ -816,7 +816,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           </div>
 
           <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginTop: 20 }}>
-            <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Cluster Kayıp Analizi - Komple Temizle
             </div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
@@ -837,7 +837,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
           </div>
 
           <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginTop: 20 }}>
-            <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 6 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               KPI Trafik Availability ({BOLGE}) Excel Yükle
             </div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>

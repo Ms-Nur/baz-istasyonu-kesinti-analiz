@@ -114,7 +114,7 @@ function MiniBar({ value, max, color }) {
 
 function KpiKart({ label, value, sub, renk }) {
   return (
-    <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "14px 16px" }}>
+    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px" }}>
       <div style={{ fontSize: 11, color: "#64748B", textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</div>
       <div style={{ fontSize: 22, fontWeight: 600, marginTop: 4, color: renk || "#1E293B" }}>{value}</div>
       {sub && <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>{sub}</div>}
@@ -740,7 +740,7 @@ const aySecimYapIlce = async (ay) => {
   })();
 
   return (
-    <div style={{ fontFamily: "Segoe UI, sans-serif", marginTop: 24 }}>
+    <div style={{ fontFamily: "Inter, system-ui, sans-serif", marginTop: 24 }}>
 
       {hedefBilgi && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A",
@@ -752,7 +752,7 @@ const aySecimYapIlce = async (ay) => {
 
       {/* Başlık + Yıl Seçimi */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B" }}>📊 Kesinti Analiz Dashboard</div>
+        <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontWeight: 600, fontSize: 20, color: "#0F172A" }}>📊 Kesinti Analiz Dashboard</div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button type="button" onClick={() => setRaporAcik(true)}
           style={{ padding: "5px 14px", borderRadius: 6, border: "1px solid #185FA5", background: "#fff", color: "#185FA5", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>📄 Haftalık rapor</button>
@@ -792,13 +792,13 @@ const aySecimYapIlce = async (ay) => {
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
             {/* Reason Dağılımı */}
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px 20px" }}>
+            <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 20px" }}>
               <div style={{ fontWeight: 500, fontSize: 13, marginBottom: 12, color: "#374151" }}>Reason Dağılımı</div>
               <ReasonBar data={(ayDetay || yilOzet).reason_dagilimi} />
             </div>
 
             {/* Aylık Trend */}
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px 20px" }}>
+            <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 20px" }}>
               <div style={{ fontWeight: 500, fontSize: 13, marginBottom: 4, color: "#374151" }}>
                 Aylık Trend
                 {seciliAyGenel && (
@@ -833,7 +833,7 @@ const aySecimYapIlce = async (ay) => {
           </div>
 
           {/* Cluster Dağılımı */}
-          <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px 20px" }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 20px" }}>
             <div style={{ fontWeight: 500, fontSize: 13, marginBottom: 12, color: "#374151" }}>Cluster Dağılımı</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {Object.entries((ayDetay || yilOzet).cluster_dagilimi).sort((a, b) => b[1] - a[1]).map(([cluster, adet]) => {
@@ -866,7 +866,7 @@ const aySecimYapIlce = async (ay) => {
       {aktifSekme === "ilce" && (
   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
     {/* Sol: İlçe Listesi */}
-    <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px" }}>
+    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px" }}>
       <div style={{ fontWeight: 500, fontSize: 13, marginBottom: 10, color: "#374151" }}>
         İlçe Bazlı Kesinti ({aktifYil})
       </div>
@@ -899,7 +899,7 @@ const aySecimYapIlce = async (ay) => {
     </div>
 
     {/* Sağ: İl Özeti veya İlçe Detayı */}
-    <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px" }}>
+    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px" }}>
       {!ilOzet && !ilceDetay ? (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 200, color: "#94A3B8", fontSize: 13 }}>
           Soldaki filtreden bir il seçin
@@ -1071,9 +1071,9 @@ const aySecimYapIlce = async (ay) => {
         Q filtreli kesinti sayısı karşılaştırma grafiği (A_1 Availability Analizi PNG'sindeki
         KATEGORİ/3G DATA tablosu + Enerji Data Kaybı/BRS 1 Elektrik Kesinti İş Emri grafiklerinin
         TEK grafikte birleştirilmiş hali). */}
-    <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px" }}>
+    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
-        <div style={{ fontWeight: 500, fontSize: 13, color: "#374151" }}>Üst Kategori Dağılımı</div>
+        <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A" }}>Üst Kategori Dağılımı</div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <select value={ustKategoriCluster} onChange={e => setUstKategoriCluster(e.target.value)}
             style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid #E2E8F0", cursor: "pointer", fontSize: 11, background: "#fff", color: "#374151" }}>
@@ -1275,9 +1275,9 @@ const aySecimYapIlce = async (ay) => {
     </div>
 
     {/* Harita */}
-    <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px", marginBottom: 4 }}>
+    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px", marginBottom: 4 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <div style={{ fontWeight: 500, fontSize: 13, color: "#374151" }}>
+        <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A" }}>
           İl Haritası — {seciliAylar.length ? seciliAylar.join(', ') : "Tüm Yıl"}
         </div>
         {seciliIller.length > 0 && (

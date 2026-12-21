@@ -871,12 +871,12 @@ const kpiPngBtnStil = (yukleniyor) => ({
   padding: "4px 9px", borderRadius: 5, border: "1px solid #185FA5", background: yukleniyor ? "#E2E8F0" : "#fff",
   color: yukleniyor ? "#64748B" : "#185FA5", fontWeight: 600, fontSize: 11, cursor: yukleniyor ? "default" : "pointer", flexShrink: 0,
 });
-const kpiBaslikStil = { fontSize: 13, fontWeight: 700, color: "#1E293B", margin: "0 0 8px" };
-const kpiKutuStil = { position: "relative", border: "1px solid #EEF2F6", borderRadius: 8, padding: 14, background: "#fff" };
+const kpiBaslikStil = { fontSize: 14, fontWeight: 600, color: "#0F172A", margin: "0 0 8px" };
+const kpiKutuStil = { position: "relative", border: "1px solid #E2E8F0", borderRadius: 12, padding: 16, background: "#fff" };
 const kpiSekmeBtnStil = (aktif) => ({
-  padding: "8px 16px", border: "none", background: "transparent", cursor: "pointer", fontSize: 12.5,
-  fontWeight: aktif ? 700 : 500, color: aktif ? "#185FA5" : "#64748B",
-  borderBottom: aktif ? "2px solid #185FA5" : "2px solid transparent",
+  height: 36, padding: "0 16px", border: "none", background: "transparent", cursor: "pointer", fontSize: 13,
+  fontWeight: 600, color: aktif ? "#0369A1" : "#556070",
+  borderBottom: aktif ? "2px solid #0369A1" : "2px solid transparent",
 });
 
 export default function KpiTrafikAvailability({ rol }) {
@@ -1087,12 +1087,15 @@ export default function KpiTrafikAvailability({ rol }) {
     : dropGecisSecenekleri;
 
   return (
-    <div style={{ padding: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
-        <h2 style={{ margin: 0, fontSize: 17, color: "#1E293B" }}>📶 KPI Trafik Availability — {BOLGE}</h2>
+    <div style={{ padding: 16, fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <h2 style={{ margin: 0, fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 20, fontWeight: 600, color: "#0F172A" }}>KPI Trafik Availability — {BOLGE}</h2>
+          <div style={{ fontSize: 13, color: "#556070" }}>Günlük ve aylık availability, referans hedefe göre sapma, drop ve trafik hacmi.</div>
+        </div>
         <button onClick={kpiExcelIndir} disabled={kpiIndiriliyor} style={{
-          padding: "8px 14px", borderRadius: 6, border: "1px solid #185FA5", background: kpiIndiriliyor ? "#E2E8F0" : "#185FA5",
-          color: kpiIndiriliyor ? "#64748B" : "#fff", fontWeight: 600, fontSize: 12, cursor: kpiIndiriliyor ? "default" : "pointer"
+          height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid #0369A1", background: kpiIndiriliyor ? "#E2E8F0" : "#0369A1",
+          color: kpiIndiriliyor ? "#64748B" : "#fff", fontWeight: 600, fontSize: 12.5, cursor: kpiIndiriliyor ? "default" : "pointer"
         }}>{kpiIndiriliyor ? "İndiriliyor..." : "⬇️ Excel İndir"}</button>
       </div>
 
