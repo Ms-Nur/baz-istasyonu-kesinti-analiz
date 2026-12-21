@@ -13,7 +13,8 @@ import Kabuk from "./Kabuk";
 import Merkez from "./Merkez";
 import { PALET, useTemaCss } from "./tema";
 import { useVeriKapsama, VeriOzetKartlari, KapsamaHaritasi, HazirDosyalar } from "./VeriKapsama";
-import { Kart, Btn } from "./ui";
+import { Kart, Btn, Seg } from "./ui";
+import { AvbOzetKartlar, AvbGunlukIsi } from "./AvbOzet";
 import { BOLGE, AVB_CLUSTER_RENK, AVB_PUAN_IYI, AVB_PUAN_ORTA } from "./config";
 const API = "";
 // Frontend ve API aynı Cloud Run servisinden sunulur (ara proxy yok) -> göreli adres.
@@ -106,6 +107,7 @@ function App() {
   const [revizeYuklemeFile, setRevizeYuklemeFile] = useState(null);
   const [revizeYukleniyor, setRevizeYukleniyor] = useState(false);
   const [revizeYuklemeDurum, setRevizeYuklemeDurum] = useState(null);
+  const [istSekme, setIstSekme] = useState("avb");
   const kapsama = useVeriKapsama(`${aktifEkran}|${JSON.stringify(yuklemeDurum)}|${JSON.stringify(revizeYuklemeDurum)}|${JSON.stringify(referansYuklemeDurum)}`, aktifEkran === "veri");
   const [kesintiDetayAcik, setKesintiDetayAcik] = useState(false);
   const [sahaDetayAcik, setSahaDetayAcik] = useState(false);
@@ -938,6 +940,11 @@ function App() {
       {/* İSTATİSTİK & AVB */}
       {aktifEkran === "istatistik" && (
         <div>
+          <div style={{ marginBottom: 18 }}>
+            <Seg secenekler={[["avb", "AVB"], ["kesinti", "Kesinti istatistiği"]]} deger={istSekme} onChange={setIstSekme} />
+          </div>
+          {istSekme === "avb" && <AvbOzetKartlar />}
+          {istSekme === "kesinti" && (<>
           {/* Reason Dağılımı */}
           {istatistik?.reason_dagilimi && (
             <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 20px", marginBottom: 24 }}>
@@ -1145,8 +1152,9 @@ function App() {
             </div>
           )}
 
+          </>)}
           {/* AVB Dashboard */}
-          {avbTrend && avbBolge && (
+          {istSekme === "avb" && avbTrend && avbBolge && (
             <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                 <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A" }}>AVB Dashboard</div>
@@ -1273,6 +1281,7 @@ function App() {
                 })()}
               </div>
               <AvbPuanKaybi network={avbNetwork} />
+              <AvbGunlukIsi network={avbNetwork} />
 
               {Array.isArray(avbCeyrekVeri) && avbCeyrekVeri.length > 0 && (
                 <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px" }}>

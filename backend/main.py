@@ -1222,12 +1222,19 @@ def karsilastirma_yillar(token_data = Depends(rol_kontrol("goruntuleyen"))):
     except Exception as e:
         return {"hata": str(e)}
 @app.get("/avb/gunluk-puan")
-def avb_gunluk_puan(cluster: str = None, network: str = "2G-3G",token_data = Depends(rol_kontrol("goruntuleyen"))):
-    """Günlük kazanılan puan verisi (Ham_Data)."""
+def avb_gunluk_puan(cluster: str = None, network: str = "2G-3G", bolge: str = None, token_data = Depends(rol_kontrol("goruntuleyen"))):
+    """Günlük kazanılan puan verisi (Ham_Data). bolge verilirse yalnız o bölgenin cluster'ları."""
     try:
         conn = baglanti_olustur()
         cursor = conn.cursor()
-        if cluster:
+        if bolge and not cluster:
+            cursor.execute("""
+                SELECT tarih, cluster, network, traffic_avb, hedef_1, hedef_2, gunluk_kazanilan_puan
+                FROM avb_ham
+                WHERE network = ? AND UPPER(bolge) = ?
+                ORDER BY tarih, cluster
+            """, (network, bolge.strip().upper()))
+        elif cluster:
             cursor.execute("""
                 SELECT tarih, cluster, network, traffic_avb, hedef_1, hedef_2, gunluk_kazanilan_puan
                 FROM avb_ham
@@ -5459,6 +5466,47 @@ def kpi_ozet_kartlar(bolge: str = BOLGE, teknoloji: str = "2g3g", token_data=Dep
             "onceki_medyan": None if onceki_med is None else round(onceki_med, 4),
             "degisim": None if onceki_med is None else round(med - onceki_med, 4),
         }
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return {"hata": str(e)}
+
+
+@app.get("/avb/ozet-kartlar")
+def avb_ozet_kartlar(token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """İstatistik & AVB üst kartları (yalnız okuma): bölgenin son raporundaki aylık final puan ve
+    H1/H2 başarısı (2G-3G, LTE) + bir önceki ayın son raporu ile karşılaştırma."""
+    try:
+        conn = baglanti_olustur()
+        df = df_oku("SELECT rapor_tarihi, network, aylik_final_puan, hedef_1_basari, hedef_2_basari FROM bolge_ozet WHERE UPPER(bolge)=?",
+                    conn, params=[BOLGE.strip().upper()])
+        gun = df_oku("SELECT MAX(tarih) AS t, COUNT(DISTINCT tarih) AS n FROM avb_ham WHERE tarih >= (SELECT SUBSTR(MAX(tarih),1,7) FROM avb_ham)", conn)
+        conn.close()
+        if df.empty:
+            return {"bos": True}
+        df["t"] = pd.to_datetime(df["rapor_tarihi"], format="%d-%m-%Y", errors="coerce")
+        df = df.dropna(subset=["t"])
+        son_t = df["t"].max()
+        ay_bas = son_t.replace(day=1)
+        # ay içi kümülatif: geçen ayın aynı gününe (veya öncesine) kadarki raporla karşılaştır
+        onceki_ay_bas = (ay_bas - pd.Timedelta(days=1)).replace(day=1)
+        onceki = df[(df["t"] >= onceki_ay_bas) & (df["t"] < ay_bas) & (df["t"].dt.day <= son_t.day)]
+        onceki_t = onceki["t"].max() if not onceki.empty else None
+        oa = df[(df["t"] >= onceki_ay_bas) & (df["t"] < ay_bas)]
+        ay_son_t = oa["t"].max() if not oa.empty else None
+        yz = lambda x: (None if x is None or (isinstance(x, float) and pd.isna(x)) else float(str(x).replace("%", "").replace(",", ".").strip() or "nan"))
+        def oku(t, net):
+            if t is None: return None
+            r = df[(df["t"] == t) & (df["network"].str.upper() == net)]
+            if r.empty: return None
+            r = r.iloc[0]
+            return {"puan": None if pd.isna(r["aylik_final_puan"]) else round(float(r["aylik_final_puan"]), 2),
+                    "h1": yz(r["hedef_1_basari"]), "h2": yz(r["hedef_2_basari"])}
+        return {"rapor": son_t.strftime("%Y-%m-%d"), "onceki_rapor": onceki_t.strftime("%Y-%m-%d") if onceki_t is not None else None,
+                "gun_sayisi": int(gun["n"].iloc[0]) if not gun.empty and gun["n"].iloc[0] is not None else None,
+                "g23": oku(son_t, "2G-3G"), "lte": oku(son_t, "LTE"),
+                "g23_onceki": oku(onceki_t, "2G-3G"), "lte_onceki": oku(onceki_t, "LTE"),
+                "onceki_ay_son": ay_son_t.strftime("%Y-%m-%d") if ay_son_t is not None else None,
+                "g23_ay_son": oku(ay_son_t, "2G-3G"), "lte_ay_son": oku(ay_son_t, "LTE")}
     except Exception as e:
         import traceback; traceback.print_exc()
         return {"hata": str(e)}
