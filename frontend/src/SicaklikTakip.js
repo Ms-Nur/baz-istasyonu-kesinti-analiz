@@ -186,13 +186,14 @@ export default function SicaklikTakip({ rol }) {
   );
 
   return (
-    <div style={{ fontFamily: "Segoe UI, sans-serif" }}>
-      <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B", marginBottom: 16 }}>
-        🌡️ Sıcaklık / Klima Takip Sistemi
+    <div style={{ fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16 }}>
+        <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontWeight: 600, fontSize: 20, color: "#0F172A" }}>Sıcaklık / Klima Takip Sistemi</div>
+        <div style={{ fontSize: 13, color: "#556070" }}>Yüksek sıcaklık nedeniyle kapanan sahalar, risk durumu ve klima aksiyonları.</div>
       </div>
 
       {/* Özet Kartlar */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: 10, marginBottom: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 20 }}>
         {[
           { label: "Toplam Saha", value: ozet.toplam, renk: "#185FA5", bg: "#EBF3FF", onClick: null },
           { label: "🔴 Kritik (3+)", value: ozet.kritik, renk: "#9B1C1C", bg: "#FCEBEB", onClick: () => setFiltre("Kritik") },
@@ -203,11 +204,13 @@ export default function SicaklikTakip({ rol }) {
           { label: "📌 Manuel", value: veriler.filter(s => s.manuel && s.risk === "Manuel").length, renk: "#7B4000", bg: "#FFF8F0", onClick: null },
           { label: "🔁 Ortak Kritik (Tüm Yıllar)", value: ortakKritikSahalar.length, renk: "#6B21A8", bg: "#F3E8FF", onClick: () => setOrtakKritikAcik(true) },
         ].map((k, i) => (
-          <div key={i} style={{ background: k.bg, borderRadius: 8, padding: "12px 16px",
-            cursor: k.onClick ? "pointer" : "default" }}
+          <div key={i} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "12px 14px",
+            cursor: k.onClick ? "pointer" : "default", display: "flex", flexDirection: "column", gap: 6 }}
             onClick={() => k.onClick && k.onClick()}>
-            <div style={{ fontSize: 11, color: "#64748B", marginBottom: 4 }}>{k.label}</div>
-            <div style={{ fontSize: 24, fontWeight: 700, color: k.renk }}>{k.value}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".04em" }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: k.renk, flexShrink: 0 }} />{k.label.replace(/^[^\wÇĞİÖŞÜçğıöşü(]+\s/u, "")}
+            </div>
+            <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 26, fontWeight: 600, color: k.renk }}>{k.value}</div>
           </div>
         ))}
       </div>
@@ -219,23 +222,23 @@ export default function SicaklikTakip({ rol }) {
           placeholder="Saha kodu veya ilçe ara... (örn: VRES1;DY726;ERN4Q)"
           value={aramaMetni}
           onChange={e => setAramaMetni(e.target.value)}
-          style={{ padding: "7px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13, width: 260 }}
+          style={{ height: 36, padding: "0 12px", border: "1px solid #CBD5E1", borderRadius: 8, fontSize: 13, width: 280, boxSizing: "border-box" }}
         />
         {["Tümü", "Kritik", "Tekrar Uyarı", "Riskli", "Uyarı", "Takip Ediliyor"].map(d => (
           <button key={d} onClick={() => setFiltre(d)}
-            style={{ padding: "6px 14px", borderRadius: 99, border: "1px solid #E2E8F0",
-              cursor: "pointer", fontSize: 12,
-              background: filtre === d ? "#185FA5" : "#fff",
-              color: filtre === d ? "#fff" : "#64748B" }}>
+            style={{ height: 32, padding: "0 14px", borderRadius: 99, border: `1px solid ${filtre === d ? "#0369A1" : "#CBD5E1"}`,
+              cursor: "pointer", fontSize: 12.5, fontWeight: 600,
+              background: filtre === d ? "#0369A1" : "#fff",
+              color: filtre === d ? "#fff" : "#334155" }}>
             {d}
           </button>
         ))}
         <select value={clusterFiltre} onChange={e => setClusterFiltre(e.target.value)}
-          style={{ padding: "7px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
+          style={{ height: 34, padding: "0 10px", border: "1px solid #CBD5E1", borderRadius: 8, fontSize: 12.5, background: "#fff" }}>
           {clusterler.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
         <select value={seciliYil ?? ""} onChange={e => setSeciliYil(Number(e.target.value))}
-          style={{ padding: "7px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 12 }}>
+          style={{ height: 34, padding: "0 10px", border: "1px solid #CBD5E1", borderRadius: 8, fontSize: 12.5, background: "#fff" }}>
           {yillar.map(y => <option key={y} value={y}>{y}</option>)}
         </select>
         <span style={{ fontSize: 12, color: "#94A3B8" }}>{filtreliVeriler.length} saha</span>
@@ -247,16 +250,17 @@ export default function SicaklikTakip({ rol }) {
           link.href = URL.createObjectURL(blob);
           link.download = "sicaklik_analiz.xlsx";
           link.click();
-        }} style={{ padding: "6px 14px", background: "#1D9E75", color: "#fff", border: "none",
-          borderRadius: 6, cursor: "pointer", fontSize: 12, marginLeft: "auto" }}>
+        }} style={{ height: 34, padding: "0 14px", background: "#0369A1", color: "#fff", border: "none",
+          borderRadius: 8, cursor: "pointer", fontSize: 12.5, fontWeight: 600, marginLeft: "auto" }}>
             ⬇ Excel İndir
         </button>
       </div>
 
       {(rol === "yetkili" || rol === "admin") && (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16 }}>
-          <input type="file" accept=".xlsx" onChange={e => setExcelDosya(e.target.files[0])} />
-          <button onClick={excelYukle} disabled={excelYukleniyor}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 16, flexWrap: "wrap", background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: "10px 12px" }}>
+          <input type="file" accept=".xlsx" onChange={e => setExcelDosya(e.target.files[0])} style={{ fontSize: 12 }} />
+          <button onClick={excelYukle} disabled={excelYukleniyor}
+            style={{ height: 32, padding: "0 14px", borderRadius: 8, border: "1px solid #0369A1", background: "#fff", color: "#0369A1", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
             {excelYukleniyor ? "Yükleniyor..." : "Excel Yükle"}
           </button>
           <span style={{ fontSize: 11, color: "#94A3B8" }}>
@@ -437,13 +441,13 @@ export default function SicaklikTakip({ rol }) {
 
           return (
             <div key={saha.site_id} style={{
-              border: `1px solid ${riskStil.border}`,
-              borderRadius: 8, background: "#fff", overflow: "hidden"
+              border: "1px solid #E2E8F0",
+              borderRadius: 10, background: "#fff", overflow: "hidden"
             }}>
               {/* Saha Başlığı */}
               <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px",
-                background: riskStil.bg }}>
-                <div style={{ fontSize: 16 }}>{RISK_ICON[saha.risk]}</div>
+                background: "#fff" }}>
+                <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: riskStil.text, flexShrink: 0 }} title={RISK_ICON[saha.risk]} />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span style={{ fontWeight: 700, fontSize: 14, color: "#1E293B" }}>{saha.site_id}</span>

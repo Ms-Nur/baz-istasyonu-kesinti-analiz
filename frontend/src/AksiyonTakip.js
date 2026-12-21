@@ -197,16 +197,20 @@ export default function AksiyonTakip() {
   }));
 
   return (
-    <div style={{ fontFamily: "Segoe UI, sans-serif" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-        <div style={{ fontWeight: 600, fontSize: 16, color: "#1E293B" }}>📈 Aylık Aksiyon Takip</div>
-        <div style={{ display: "flex", gap: 6 }}>
+    <div style={{ fontFamily: "Inter, system-ui, sans-serif", color: "#0F172A" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontWeight: 600, fontSize: 20 }}>Aylık Aksiyon Takip</div>
+          <div style={{ fontSize: 13, color: "#556070" }}>Akü ve sıcaklık ekranlarında girilen aksiyonların aylık dağılımı ve detayı.</div>
+        </div>
+        <div role="group" style={{ display: "flex", gap: 2, padding: 3, background: "#E8ECF2", borderRadius: 9 }}>
           {yilSecenekleri.map(y => (
             <button key={y} onClick={() => setAktifYil(y)}
-              style={{ padding: "5px 14px", borderRadius: 6, border: "1px solid #E2E8F0",
-                cursor: "pointer", fontSize: 13,
-                background: aktifYil === y ? "#185FA5" : "#fff",
-                color: aktifYil === y ? "#fff" : "#374151" }}>
+              style={{ height: 32, padding: "0 14px", borderRadius: 7, border: 0,
+                cursor: "pointer", fontSize: 13, fontWeight: 600,
+                background: aktifYil === y ? "#fff" : "transparent",
+                boxShadow: aktifYil === y ? "0 1px 2px rgba(15,23,42,.12)" : "none",
+                color: aktifYil === y ? "#0F172A" : "#556070" }}>
               {y}
             </button>
           ))}
@@ -216,11 +220,11 @@ export default function AksiyonTakip() {
       {/* Özet Kartlar */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 24 }}>
         {Object.entries(toplamlar).map(([key, value]) => (
-          <div key={key} style={{ background: "#F8FAFC", border: "1px solid #E2E8F0",
-            borderLeft: `4px solid ${RENK[key]}`, borderRadius: 8, padding: "12px 16px" }}>
-            <div style={{ fontSize: 11, color: "#64748B", marginBottom: 4 }}>{ETIKET[key]}</div>
-            <div style={{ fontSize: 28, fontWeight: 700, color: RENK[key] }}>{value}</div>
-            <div style={{ fontSize: 11, color: "#94A3B8" }}>toplam aksiyon</div>
+          <div key={key} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".04em" }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: RENK[key] }} />{ETIKET[key]}</div>
+            <div style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 28, fontWeight: 600, color: RENK[key] }}>{value}</div>
+            <div style={{ fontSize: 11.5, color: "#556070" }}>toplam aksiyon</div>
           </div>
         ))}
       </div>
@@ -233,8 +237,8 @@ export default function AksiyonTakip() {
         </button>
       </div>
       <div ref={aylikDagilimRef} style={{ background: "#fff" }}>
-      <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "20px" }}>
-        <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 16 }}>
+      <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "20px" }}>
+        <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A", marginBottom: 16 }}>
           Aylık Aksiyon Dağılımı — {aktifYil}
         </div>
         <div style={{ display: "flex", gap: 16, marginBottom: 16, flexWrap: "wrap" }}>
@@ -279,9 +283,9 @@ export default function AksiyonTakip() {
 
       {/* Ay Bazlı Detay Tablo */}
       {Object.values(toplamlar).some(v => v > 0) && (
-        <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8,
+        <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12,
           padding: "16px 20px", marginTop: 16 }}>
-          <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 12 }}>Ay Bazlı Detay</div>
+          <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A", marginBottom: 12 }}>Ay Bazlı Detay</div>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead>
               <tr>
@@ -328,9 +332,9 @@ export default function AksiyonTakip() {
 
       {/* Saha Detay Listesi */}
       {(veriler?.aku_detay?.length > 0 || veriler?.sicaklik_detay?.length > 0) && (
-        <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8,
+        <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12,
           padding: "16px 20px", marginTop: 16 }}>
-          <div style={{ fontWeight: 500, fontSize: 13, color: "#374151", marginBottom: 12 }}>Aksiyon Detayları</div>
+          <div style={{ fontWeight: 600, fontSize: 15, color: "#0F172A", marginBottom: 12 }}>Aksiyon Detayları</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
 
             {/* Akü Aksiyonları */}
