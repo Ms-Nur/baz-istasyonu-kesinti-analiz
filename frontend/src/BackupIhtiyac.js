@@ -139,8 +139,8 @@ export default function BackupIhtiyac({ rol }) {
   const sy = veri?.sayac || {};
 
   const excelIndir = () => {
-    const bas = ["Saha", "İl", "Model", "Yük (A)", "Kapasite (Ah)", "Teorik (dk)", "Gerçekleşen (dk)", "Sağlık %", "İhtiyaç (dk)", "Gereken ek süre (dk)", "Eksik Ah", "Öneri", "Detay"];
-    const csv = [bas, ...satirlar.map(s => [s.site_id, s.il, s.model, s.yuk_akim, s.aku_kapasite, s.teorik, s.gercek, s.saglik, s.ihtiyac, s.ek_sure, s.eksik_ah, s.oneri, s.detay])]
+    const bas = ["Saha", "İl", "Model", "Yük (A)", "Kapasite (Ah)", "Teorik (dk)", "Gerçekleşen (dk)", "Sağlık %", "İhtiyaç (dk)", "İhtiyaç dayanağı", "Dönüş medyanı (dk)", "Son kesintide dönüş (dk)", "Gereken ek süre (dk)", "Eksik Ah", "Öneri", "Detay"];
+    const csv = [bas, ...satirlar.map(s => [s.site_id, s.il, s.model, s.yuk_akim, s.aku_kapasite, s.teorik, s.gercek, s.saglik, s.ihtiyac, s.dayanak, s.donus_medyan, s.son_donus, s.ek_sure, s.eksik_ah, s.oneri, s.detay])]
       .map(r => r.map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
@@ -198,7 +198,7 @@ export default function BackupIhtiyac({ rol }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 10, fontSize: 12.5, lineHeight: 1.5 }}>
               {[["Gitmesi gereken (teorik)", `Akü kapasitesi (Ah) × ${String(p.kullanilabilir).replace(".", ",")} ÷ yük akımı (A) × 60. Ah ÷ A = saat; × 60 dakikaya çevirir. ${String(p.kullanilabilir).replace(".", ",")}: akü tamamen boşaltılamaz (düşük gerilim kesmesi, sıcaklık, yaşlanma), kullanılabilir kapasite ~%${Math.round(p.kullanilabilir * 100)}.`],
                 ["Gerçekleşen", "Son 3 enerji kesintisinin backup ortalaması (Akü Takip kuralı)"],
-                ["İhtiyaç", `Şebeke dönüş süresi = backup + sahanın kesik kaldığı süre. Sahanın medyanı (3’ten az olayda ilçe medyanı) + ${p.pay_dk} dk pay.`],
+                ["İhtiyaç", `Şebeke dönüş süresi = backup + sahanın kesik kaldığı süre. Yalnız son ${p.pencere_ay || 12} ayın olayları: sahanın medyanı (bu dönemde 3’ten az olayda ilçe medyanı) + ${p.pay_dk} dk pay. Eski dönemlerin uzun süreleri ihtiyacı şişirmez; 12 ay her mevsimi bir kez kapsar.`],
                 ["Akü sağlığı", `Gerçekleşen ÷ teorik. %${Math.round(p.saglik_esik * 100)} altı → önce akü değişimi`]].map(([a, b]) => (
                 <div key={a} style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 10 }}><b style={{ color: "#0369A1" }}>{a}</b><br />{b}</div>
               ))}
@@ -235,7 +235,10 @@ export default function BackupIhtiyac({ rol }) {
                       <td style={{ ...td, ...n }}>{sayi(s.teorik)}</td>
                       <td style={{ ...td, ...n, fontWeight: 700 }}>{sayi(s.gercek)}</td>
                       <td style={{ ...td, ...n, fontWeight: 700, color: s.saglik < 60 ? "#B91C1C" : s.saglik < 80 ? "#B45309" : "#0F766E" }}>%{s.saglik}</td>
-                      <td style={{ ...td, ...n }}>{sayi(s.ihtiyac)}</td>
+                      <td style={{ ...td, ...n }} title={`${s.dayanak || ""} · dönüş medyanı ${s.donus_medyan ?? "—"} dk + ${p.pay_dk} dk pay · son kesintide dönüş ${s.son_donus ?? "—"} dk`}>
+                        {sayi(s.ihtiyac)}
+                        {s.dayanak && <div style={{ fontSize: 10.5, color: "#556070", fontWeight: 400, whiteSpace: "nowrap" }}>{s.dayanak.startsWith("İlçe") ? "ilçe medyanı" : `saha · ${s.olay_pencere} olay`}</div>}
+                      </td>
                       <td style={{ ...td, ...n, fontWeight: 700 }}>{s.ek_sure ? `+${sayi(s.ek_sure)} dk` : "—"}</td>
                       <td style={td}><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><Etiket ad={s.oneri} /><span style={{ fontSize: 12, color: "#334155" }}>{s.detay}</span></div></td>
                     </tr>

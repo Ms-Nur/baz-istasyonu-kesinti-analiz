@@ -183,6 +183,7 @@ def saha_mtbf(df: pd.DataFrame, site_id: str):
 KULLANILABILIR = float(os.getenv("AKU_KULLANILABILIR", "0.8"))  # kullanılabilir kapasite oranı (DoD); ortam değişkeniyle değiştirilebilir
 SAGLIK_ESIK = 0.6             # gerçekleşen / teorik bunun altındaysa akü değişimi
 PAY_DK = 30                   # ihtiyaç backup'a eklenen güvenlik payı
+IHTIYAC_PENCERE_AY = int(os.environ.get('IHTIYAC_PENCERE_AY', '12'))  # ihtiyaç medyanı yalnız son N ayın kesintilerinden
 MODUL_AH = 100                # kapasite artırımı 100 Ah modüllere yuvarlanır
 JEN_AH = 400                  # eksik kapasite bunun üstündeyse jeneratör
 
@@ -252,8 +253,15 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
     # --- saha bazlı ---
     son3 = d.groupby('site_id')['bkp'].apply(lambda s: s.tail(3).mean())
     n = d.groupby('site_id').size()
-    med_s = d.groupby('site_id')['donus'].median()
-    med_i = d.groupby('ilce')['donus'].median()
+    # İhtiyaç (şebeke dönüş süresi) yalnız son N ayın olaylarından: eski dönemlerin (farklı şebeke/akü koşulları)
+    # uzun süreleri medyanı şişirmesin. 12 ay = her mevsim bir kez temsil edilir.
+    son_t = d['tarih_dt'].max()
+    dp = d[d['tarih_dt'] >= son_t - pd.DateOffset(months=IHTIYAC_PENCERE_AY)] if pd.notna(son_t) else d
+    med_s = dp.groupby('site_id')['donus'].median()
+    n_p = dp.groupby('site_id').size()
+    med_i = dp.groupby('ilce')['donus'].median()
+    med_tum = d.groupby('site_id')['donus'].median()
+    son_donus = d.groupby('site_id')['donus'].last()
     ilce = d.groupby('site_id')['ilce'].agg(lambda s: s.mode().iat[0] if not s.mode().empty else '')
     satirlar, sayac = [], {'Akü değişimi': 0, 'Kapasite artırımı': 0, 'Jeneratör': 0, 'İzle': 0, 'Yeterli': 0}
     saglik_list = []
@@ -263,7 +271,13 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
             continue
         teorik = y['aku_kapasite'] * KULLANILABILIR / y['yuk_akim'] * 60
         gercek = float(son3[sid])
-        ihtiyac_baz = med_s.get(sid) if n.get(sid, 0) >= 3 else med_i.get(ilce.get(sid))
+        np_ = int(n_p.get(sid, 0))
+        if np_ >= 3:
+            ihtiyac_baz, dayanak = med_s.get(sid), f'Saha medyanı · son {IHTIYAC_PENCERE_AY} ay {np_} olay'
+        else:
+            ihtiyac_baz, dayanak = med_i.get(ilce.get(sid)), f'İlçe medyanı · sahada son {IHTIYAC_PENCERE_AY} ayda {np_} olay'
+            if ihtiyac_baz is None or pd.isna(ihtiyac_baz):
+                ihtiyac_baz, dayanak = med_tum.get(sid), f'Saha medyanı · tüm dönem {int(n.get(sid, 0))} olay'
         if ihtiyac_baz is None or pd.isna(ihtiyac_baz):
             continue
         ihtiyac = float(ihtiyac_baz) + PAY_DK
@@ -287,14 +301,16 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
                          'aku_kapasite': int(y['aku_kapasite']), 'teorik': round(teorik), 'gercek': round(gercek),
                          'saglik': round(saglik * 100), 'ihtiyac': round(ihtiyac),
                          'ek_sure': round(max(0.0, ihtiyac - gercek)) if oneri == 'Akü değişimi' else round(eksik_dk),
-                         'eksik_ah': int(eksik_ah), 'oneri': oneri, 'detay': detay, 'olay': int(n.get(sid, 0))})
+                         'eksik_ah': int(eksik_ah), 'oneri': oneri, 'detay': detay, 'olay': int(n.get(sid, 0)),
+                         'olay_pencere': np_, 'dayanak': dayanak, 'donus_medyan': round(float(ihtiyac_baz)),
+                         'son_donus': None if pd.isna(son_donus.get(sid)) else round(float(son_donus.get(sid)))})
     oncelik = {'Jeneratör': 0, 'Akü değişimi': 1, 'Kapasite artırımı': 2, 'İzle': 3, 'Yeterli': 4}
     satirlar.sort(key=lambda r: (oncelik[r['oneri']], -r['ek_sure']))
     return {'satirlar': satirlar, 'sayac': sayac,
             'medyan_saglik': round(float(pd.Series(saglik_list).median() * 100)) if saglik_list else None,
             'matris': {'backup': bl, 'acik': al, 'degerler': M.values.tolist(), 'olay': int(len(d))},
             'egri': egri,
-            'parametre': {'kullanilabilir': KULLANILABILIR, 'saglik_esik': SAGLIK_ESIK, 'pay_dk': PAY_DK,
+            'parametre': {'kullanilabilir': KULLANILABILIR, 'saglik_esik': SAGLIK_ESIK, 'pay_dk': PAY_DK, 'pencere_ay': IHTIYAC_PENCERE_AY,
                           'modul_ah': MODUL_AH, 'jen_ah': JEN_AH},
             'yuklu_saha': int(len(yuk))}
 
