@@ -1,4 +1,4 @@
-// Haftalık rapor: tek A4 sayfa (KPI, dağılım, Özet Format ilk 5, KPI düşüş günleri + notlar, en çok kesilen sahalar).
+// Haftalık rapor: tek A4 sayfa (KPI, 3G/4G dağılım, Özet Format (tümü), KPI düşüş günleri + notlar, en çok kesilen sahalar).
 // "Yazdır / PDF" tarayıcının yazdır penceresini açar; hedef olarak "PDF olarak kaydet" seçilir.
 import { pngTuval } from "./pngTuval";
 import { useState, useEffect, useRef } from "react";
@@ -68,16 +68,19 @@ export default function HaftalikRapor({ onKapat }) {
                 {kutu("2G3G availability", v.kpi_2g3g != null ? `%${s2(v.kpi_2g3g, 3)}` : "—", `hedef %${s2(v.kpi_ref, 3)}`, v.kpi_2g3g != null && v.kpi_ref != null && v.kpi_2g3g < v.kpi_ref ? "#B91C1C" : "#0F766E")}
                 {kutu("AVB final · 2G3G", v.avb_final != null ? s2(v.avb_final, 2) : "—", "ay içi son rapor")}
               </div>
-              <h2 style={{ margin: "4px 0 0", fontSize: 14 }}>Dağılım (3G data lost)</h2>
-              <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, v.dagilim.length)}, minmax(0,1fr))`, gap: 6 }}>
-                {v.dagilim.map(d => (
-                  <div key={d.ust} style={{ background: "#E5E7EB", borderRadius: 6, padding: "6px 4px", textAlign: "center" }}>
-                    <div style={{ fontSize: 12, fontWeight: 700 }}>{d.ust}</div><div style={{ fontSize: 14, fontWeight: 700 }}>%{s2(d.pay)}</div>
-                    {d.alt && <div style={{ marginTop: 4, background: "#1D6B41", color: "#fff", borderRadius: 4, padding: "3px 2px", fontSize: 12, fontWeight: 600 }}>{d.alt} %{s2(d.alt_pay)}</div>}
-                  </div>))}
-              </div>
+              {[["3G", v.dagilim], ["4G", v.dagilim4g]].filter(([, d]) => d && d.length).map(([t, d]) => (
+                <div key={t} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <h2 style={{ margin: "4px 0 0", fontSize: 14 }}>Dağılım ({t} data lost)</h2>
+                  <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, d.length)}, minmax(0,1fr))`, gap: 6 }}>
+                    {d.map(x => (
+                      <div key={x.ust} style={{ background: "#E5E7EB", borderRadius: 6, padding: "5px 4px", textAlign: "center" }}>
+                        <div style={{ fontSize: 11.5, fontWeight: 700 }}>{x.ust}</div><div style={{ fontSize: 13.5, fontWeight: 700 }}>%{s2(x.pay)}</div>
+                        {x.alt && <div style={{ marginTop: 4, background: "#1D6B41", color: "#fff", borderRadius: 4, padding: "3px 2px", fontSize: 11.5, fontWeight: 600 }}>{x.alt} %{s2(x.alt_pay)}</div>}
+                      </div>))}
+                  </div>
+                </div>))}
               <div style={{ display: "grid", gridTemplateColumns: "1.15fr 1fr", gap: 16, alignItems: "start" }}>
-                <div><h2 style={{ margin: "0 0 6px", fontSize: 14 }}>Özet Format (ilk 5)</h2>
+                <div><h2 style={{ margin: "0 0 6px", fontSize: 14 }}>Özet Format</h2>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                     <thead><tr><th style={TH}>Problem kodu</th><th style={{ ...TH, textAlign: "right" }}>Adet</th><th style={{ ...TH, textAlign: "right" }}>Süre</th><th style={{ ...TH, textAlign: "right" }}>Ort. gelir</th><th style={{ ...TH, textAlign: "right" }}>Etki</th></tr></thead>
                     <tbody>{v.ozet.map((o, i) => (
@@ -85,7 +88,13 @@ export default function HaftalikRapor({ onKapat }) {
                         <td style={{ padding: "5px 8px" }}>{o.ad}</td><td style={{ padding: "5px 8px", textAlign: "right" }}>{o.adet}</td>
                         <td style={{ padding: "5px 8px", textAlign: "right" }}>{s2(o.sure)}</td>
                         <td style={{ padding: "5px 8px", textAlign: "right", color: "#185FA5", fontWeight: 600 }}>{o.ort_gelir ? `₺${Math.round(o.ort_gelir).toLocaleString("tr-TR")}` : "-"}</td>
-                        <td style={{ padding: "5px 8px", textAlign: "right", color: "#D85A30", fontWeight: 700 }}>%{s2(o.etki * 100)}</td></tr>))}</tbody>
+                        <td style={{ padding: "5px 8px", textAlign: "right", color: "#D85A30", fontWeight: 700 }}>%{s2(o.etki * 100)}</td></tr>))}
+                      {v.ozet_toplam && (
+                        <tr style={{ background: "#FEF3C7", fontWeight: 700, borderTop: "2px solid #F59E0B" }}>
+                          <td style={{ padding: "5px 8px" }}>Toplam</td><td style={{ padding: "5px 8px", textAlign: "right" }}>{v.ozet_toplam.adet}</td>
+                          <td style={{ padding: "5px 8px", textAlign: "right" }}>{s2(v.ozet_toplam.sure)}</td>
+                          <td style={{ padding: "5px 8px", textAlign: "right" }}>{v.ozet_toplam.ort_gelir ? `₺${Math.round(v.ozet_toplam.ort_gelir).toLocaleString("tr-TR")}` : "-"}</td>
+                          <td style={{ padding: "5px 8px", textAlign: "right" }}>%100</td></tr>)}</tbody>
                   </table></div>
                 <div><h2 style={{ margin: "0 0 6px", fontSize: 14 }}>KPI düşüş günleri ve notlar</h2>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

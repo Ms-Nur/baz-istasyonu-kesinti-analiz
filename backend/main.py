@@ -1405,14 +1405,15 @@ def dashboard_etki_analiz(yil: int = None, ceyrek: int = 0, token_data = Depends
         return {"hata": str(e)}
 
 @app.get("/dashboard/dagilim-analizi")
-def dashboard_dagilim_analizi(yil: int = None, ceyrek: int = 0, token_data = Depends(rol_kontrol("goruntuleyen"))):
-    """Revizedeki Üst Kırılım / Alt Kırılım kolonlarının, 3G DATA LOST TRAFİK toplamına göre
-    yüzde dağılımı."""
+def dashboard_dagilim_analizi(yil: int = None, ceyrek: int = 0, teknoloji: str = "3g", token_data = Depends(rol_kontrol("goruntuleyen"))):
+    """Revizedeki Üst Kırılım / Alt Kırılım kolonlarının, 3G (varsayılan) veya 4G DATA LOST TRAFİK toplamına göre
+    yüzde dağılımı. Hesap mantığı iki teknolojide aynı; yalnız toplanan kolon değişir."""
+    kol = "data4g" if str(teknoloji).lower() == "4g" else "data3g"
     try:
         yil = yil if yil is not None else _guncel_yil()
         conn = baglanti_olustur()
         df = df_oku(
-            "SELECT ust_kirilim, alt_kirilim, data3g, ay FROM kesintiler WHERE yil=? AND ust_kirilim IS NOT NULL AND ust_kirilim != ''",
+            f"SELECT ust_kirilim, alt_kirilim, {kol} AS data3g, ay FROM kesintiler WHERE yil=? AND ust_kirilim IS NOT NULL AND ust_kirilim != ''",
             conn, params=(yil,)
         )
         conn.close()
@@ -1440,7 +1441,7 @@ def dashboard_dagilim_analizi(yil: int = None, ceyrek: int = 0, token_data = Dep
                 'alt_kirilimlar': alt_kirilimlar,
             })
 
-        return {'ust_kirilimlar': ust_kirilimlar, 'genel_toplam_yuzde': 100.0 if genel_toplam else 0.0}
+        return {'ust_kirilimlar': ust_kirilimlar, 'genel_toplam_yuzde': 100.0 if genel_toplam else 0.0, 'teknoloji': '4g' if kol == 'data4g' else '3g'}
     except Exception as e:
         return {"hata": str(e)}
 
@@ -5367,16 +5368,21 @@ def rapor_haftalik(bitis: str = None, token_data=Depends(rol_kontrol("goruntuley
             bu[k] = pd.to_numeric(bu[k], errors='coerce').fillna(0)
         refd = {r['metrik']: r['referans_deger'] for _, r in ref.iterrows()}
         kpi['kpi_2g3g'] = pd.to_numeric(kpi['kpi_2g3g'], errors='coerce')
-        # dağılım: üst kırılım bazında 3G data lost payı + en büyük alt kırılım
-        t3 = bu['data3g'].sum() or 1
-        dag = []
-        for u, g in bu.groupby('ust_kirilim'):
-            alt = g.groupby('alt_kirilim')['data3g'].sum().sort_values(ascending=False)
-            dag.append({"ust": u, "pay": round(g['data3g'].sum() / t3 * 100, 1),
-                        "alt": alt.index[0] if len(alt) else "", "alt_pay": round(alt.iloc[0] / t3 * 100, 1) if len(alt) else 0})
-        dag.sort(key=lambda x: -x['pay'])
+        # dağılım: üst kırılım bazında 3G ve 4G data lost payı + en büyük alt kırılım (aynı hesap, kolon farklı)
+        def _dagilim(kol):
+            t = bu[kol].sum() or 1
+            d = []
+            for u, g in bu.groupby('ust_kirilim'):
+                alt = g.groupby('alt_kirilim')[kol].sum().sort_values(ascending=False)
+                d.append({"ust": u, "pay": round(g[kol].sum() / t * 100, 1),
+                          "alt": alt.index[0] if len(alt) else "", "alt_pay": round(alt.iloc[0] / t * 100, 1) if len(alt) else 0})
+            d.sort(key=lambda x: -x['pay'])
+            return d
+        dag, dag4 = _dagilim('data3g'), _dagilim('data4g')
         oz = ozet_format_hesapla(bu) if not bu.empty else {}
-        oz_list = sorted([{"ad": k, **v} for k, v in oz.items() if k != 'Toplam' and v['adet']], key=lambda x: -x['etki'])[:5]
+        # Özet Format: tüm satırlar, Dashboard'daki Özet Format sırasıyla; Toplam ayrı
+        oz_list = [{"ad": k, **v} for k, v in oz.items() if k != 'Toplam']
+        oz_toplam = oz.get('Toplam')
         dusuk = []
         r2 = refd.get('2g3g')
         for _, r in kpi.dropna(subset=['kpi_2g3g']).iterrows():
@@ -5399,7 +5405,7 @@ def rapor_haftalik(bitis: str = None, token_data=Depends(rol_kontrol("goruntuley
             "ort_sure": round(float(bu['kesinti_sure_saat'].mean()), 2) if len(bu) else None,
             "ort_sure_onceki": round(float(pd.to_numeric(once['kesinti_sure_saat'], errors='coerce').mean()), 2) if len(once) else None,
             "kpi_2g3g": round(float(kpi['kpi_2g3g'].mean()), 3) if kpi['kpi_2g3g'].notna().any() else None, "kpi_ref": r2,
-            "avb_final": bo_son, "dagilim": dag[:7], "ozet": oz_list, "dusuk_gunler": dusuk,
+            "avb_final": bo_son, "dagilim": dag[:7], "dagilim4g": dag4[:7], "ozet": oz_list, "ozet_toplam": oz_toplam, "dusuk_gunler": dusuk,
             "sahalar": [{"site_id": i, **{k: (round(float(v), 1) if isinstance(v, float) else v) for k, v in r.items()}} for i, r in top.iterrows()],
             "yogun_aralik": sg['yogun_aralik'], "yogun_pay": sg['yogun_pay'],
         }

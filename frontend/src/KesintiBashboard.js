@@ -339,6 +339,7 @@ export default function KesintiBashboard({ rol, hedefSaha }) {
   const [etkiAnalizVeri, setEtkiAnalizVeri] = useState(null);
   const [ozetFormatVeri, setOzetFormatVeri] = useState(null);
   const [dagilimAnaliziVeri, setDagilimAnaliziVeri] = useState(null);
+  const [dagilimTek, setDagilimTek] = useState("3g"); // Dağılım Analizi: 3G / 4G data lost
   const [ekipmanModal, setEkipmanModal] = useState(null); // { altKirilim, veri }
   const [ekipmanBuyuk, setEkipmanBuyuk] = useState(false); // panel modal olarak büyütüldüğünde true
   const [ilceReasonVeri, setIlceReasonVeri] = useState({});
@@ -491,17 +492,23 @@ export default function KesintiBashboard({ rol, hedefSaha }) {
     (async () => {
       try {
         const ceyrekParam = etkiCeyrek !== "TUMU" ? `&ceyrek=${etkiCeyrek}` : "";
-        const [e, o, d] = await Promise.all([
+        const [e, o] = await Promise.all([
           authFetch(`${API}/dashboard/etki-analiz?yil=${aktifYil}${ceyrekParam}`).then(r => r.json()),
           authFetch(`${API}/dashboard/ozet-format?yil=${aktifYil}${ceyrekParam}`).then(r => r.json()),
-          authFetch(`${API}/dashboard/dagilim-analizi?yil=${aktifYil}${ceyrekParam}`).then(r => r.json()),
         ]);
         setEtkiAnalizVeri(e);
         setOzetFormatVeri(o);
-        setDagilimAnaliziVeri(d);
       } catch (e) { console.error(e); }
     })();
   }, [aktifYil, etkiCeyrek, aktifSekme]);
+  // Dağılım Analizi ayrı yüklenir: 3G/4G seçimi Etki Analizi ve Özet Format'ı yeniden çekmez
+  useEffect(() => {
+    if (aktifSekme !== "genel") return;
+    const ceyrekParam = etkiCeyrek !== "TUMU" ? `&ceyrek=${etkiCeyrek}` : "";
+    setDagilimAnaliziVeri(null);
+    authFetch(`${API}/dashboard/dagilim-analizi?yil=${aktifYil}${ceyrekParam}&teknoloji=${dagilimTek}`).then(r => r.json())
+      .then(setDagilimAnaliziVeri).catch(e => console.error(e));
+  }, [aktifYil, etkiCeyrek, aktifSekme, dagilimTek]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cluster Analizi haritasında seçili il(ler)in ilçe bazlı Reason Dağılımı
   useEffect(() => {
@@ -1753,6 +1760,13 @@ const aySecimYapIlce = async (ay) => {
   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
     <div style={{ fontWeight: 600, fontSize: 15, color: "#1E293B" }}>Dağılım Analizi (Üst Kırılım / Alt Kırılım) <span style={{ fontWeight: 500, fontSize: 13, color: "#185FA5" }}>· {aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`}</span></div>
     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <div role="group" aria-label="Data lost teknolojisi" style={{ display: "inline-flex", gap: 2, padding: 3, background: "#E8ECF2", borderRadius: 9 }}>
+        {[["3g", "3G data lost"], ["4g", "4G data lost"]].map(([v, l]) => (
+          <button key={v} type="button" onClick={() => setDagilimTek(v)} aria-pressed={dagilimTek === v}
+            style={{ height: 28, padding: "0 12px", border: 0, borderRadius: 7, cursor: "pointer", fontSize: 12, fontWeight: 600,
+              background: dagilimTek === v ? "#fff" : "transparent", color: dagilimTek === v ? "#0F172A" : "#556070", boxShadow: dagilimTek === v ? "0 1px 2px rgba(15,23,42,.12)" : "none" }}>{l}</button>
+        ))}
+      </div>
       <div style={{ display: "flex", gap: 4 }}>
         {[["TUMU", "Tümü"], ["1", "Ç1"], ["2", "Ç2"], ["3", "Ç3"], ["4", "Ç4"]].map(([v, l]) => (
           <button key={v} onClick={() => setEtkiCeyrek(v)}
@@ -1762,7 +1776,7 @@ const aySecimYapIlce = async (ay) => {
           </button>
         ))}
       </div>
-      <button onClick={() => pngIndir(dagilimRef, "Dagilim_Analizi.png", "dagilim")} disabled={pngIndiriliyor === "dagilim"}
+      <button onClick={() => pngIndir(dagilimRef, `Dagilim_Analizi_${dagilimTek.toUpperCase()}.png`, "dagilim")} disabled={pngIndiriliyor === "dagilim"}
         style={{ padding: "4px 12px", borderRadius: 6, border: "1px solid #E2E8F0", cursor: "pointer", fontSize: 11, background: "#fff", color: "#374151" }}>
         {pngIndiriliyor === "dagilim" ? "..." : "📷 PNG"}
       </button>
@@ -1770,7 +1784,7 @@ const aySecimYapIlce = async (ay) => {
   </div>
   <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 14, display: "flex", gap: 14 }}>
     <div ref={dagilimRef} className="koru" style={{ flex: 1, paddingTop: 4 }}>
-    <div style={{ fontSize: 12, fontWeight: 600, color: "#185FA5", marginBottom: 6 }}>Dağılım Analizi · {aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`} · 3G data lost bazlı</div>
+    <div style={{ fontSize: 12, fontWeight: 600, color: "#185FA5", marginBottom: 6 }}>Dağılım Analizi · {aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`} · {dagilimTek === "4g" ? "4G" : "3G"} data lost bazlı</div>
     {!dagilimAnaliziVeri ? (
       <div style={{ color: "#94A3B8", fontSize: 12 }}>Yükleniyor...</div>
     ) : dagilimAnaliziVeri.hata ? (
