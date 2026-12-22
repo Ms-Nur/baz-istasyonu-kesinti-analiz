@@ -148,7 +148,7 @@ export default function Kabuk({ t, tema, setTema, animasyon, setAnimasyon, kulla
         </div>
       </header>
 
-      <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
+      <div style={{ flex: 1, display: "flex", minHeight: 0, background: `linear-gradient(to right, ${t.panel} 64px, transparent 64px)` }}>
         <div style={{ flex: "0 0 64px", position: "sticky", top: 71, alignSelf: "flex-start", height: "calc(100vh - 71px)", zIndex: 40 }}>
         <nav className="sn-ray" aria-label="Modüller" style={{ position: "absolute", left: 0, top: 0, bottom: 0, overflow: "hidden", background: t.panel,
           borderRight: `1px solid ${t.cizgi}`, padding: "12px 8px", display: "flex", flexDirection: "column", gap: 4, boxSizing: "border-box" }}>

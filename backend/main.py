@@ -5512,6 +5512,47 @@ def avb_ozet_kartlar(token_data=Depends(rol_kontrol("goruntuleyen"))):
         return {"hata": str(e)}
 
 
+@app.get("/avb/cluster-ozet")
+def avb_cluster_ozet(network: str = "2G-3G", token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Cluster bazlı özet (yalnız okuma): bölgenin son raporundaki katsayı, gün, puan, ağırlıklı puan,
+    H1/H2 başarısı; H1/H2 gün sayıları aynı ayın Ham_Data'sından sayılır."""
+    try:
+        bolge = BOLGE.strip().upper()
+        conn = baglanti_olustur()
+        co = df_oku("SELECT rapor_tarihi, cluster, cluster_katsayisi, toplam_gun, cluster_gerceklesen_puan, hedef_1_basari, hedef_2_basari FROM cluster_ozet WHERE UPPER(bolge)=? AND network=?",
+                    conn, params=[bolge, network])
+        bo = df_oku("SELECT rapor_tarihi, aylik_final_puan FROM bolge_ozet WHERE UPPER(bolge)=? AND network=?", conn, params=[bolge, network])
+        if co.empty:
+            conn.close(); return {"bos": True}
+        co["t"] = pd.to_datetime(co["rapor_tarihi"], format="%d-%m-%Y", errors="coerce")
+        son = co["t"].max()
+        co = co[co["t"] == son].copy()
+        ay = son.strftime("%Y-%m")
+        ham = df_oku("SELECT cluster, traffic_avb, hedef_1, hedef_2 FROM avb_ham WHERE network=? AND UPPER(bolge)=? AND tarih LIKE ? AND tarih <= ?",
+                     conn, params=[network, bolge, ay + "%", son.strftime("%Y-%m-%d")])
+        conn.close()
+        yz = lambda x: None if x is None or str(x).strip() in ("", "nan", "None") else float(str(x).replace("%", "").replace(",", "."))
+        satir = []
+        for r in co.sort_values("cluster").itertuples():
+            h = ham[ham["cluster"] == r.cluster]
+            h1 = int((h["traffic_avb"] >= h["hedef_1"]).sum()) if not h.empty else None
+            h2 = int((h["traffic_avb"] >= h["hedef_2"]).sum()) if not h.empty else None
+            p = None if pd.isna(r.cluster_gerceklesen_puan) else float(r.cluster_gerceklesen_puan)
+            k = None if pd.isna(r.cluster_katsayisi) else int(r.cluster_katsayisi)
+            satir.append({"cluster": r.cluster, "katsayi": k, "gun": None if pd.isna(r.toplam_gun) else int(r.toplam_gun),
+                          "h1_gun": h1, "h2_gun": h2, "puan": p, "agirlikli": None if p is None or k is None else round(p * k, 2),
+                          "h1_basari": yz(r.hedef_1_basari), "h2_basari": yz(r.hedef_2_basari)})
+        bo["t"] = pd.to_datetime(bo["rapor_tarihi"], format="%d-%m-%Y", errors="coerce")
+        fin = bo[bo["t"] == son]["aylik_final_puan"]
+        return {"rapor": son.strftime("%Y-%m-%d"), "network": network, "satirlar": satir,
+                "toplam_katsayi": sum(x["katsayi"] or 0 for x in satir),
+                "toplam_agirlikli": round(sum(x["agirlikli"] or 0 for x in satir), 2),
+                "aylik_final": None if fin.empty or pd.isna(fin.iloc[0]) else round(float(fin.iloc[0]), 2)}
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return {"hata": str(e)}
+
+
 from fastapi.staticfiles import StaticFiles
 
 if os.path.isdir("static"):  # Docker imajında React build buraya kopyalanır

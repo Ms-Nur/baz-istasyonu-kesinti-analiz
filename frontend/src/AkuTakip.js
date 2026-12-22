@@ -1043,62 +1043,76 @@ export default function AkuTakip({ rol, hedefSaha }) {
         </div>
       )}
 
-      {/* Saha Listesi */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {/* Saha Listesi (taslak: tablo) */}
+      <div className="koru" style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, overflow: "hidden", boxShadow: "0 1px 2px rgba(15,23,42,.04)" }}>
+        <div style={{ padding: "16px 20px 10px", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 600 }}>Sahalar · {filtre}</div>
+            <div style={{ fontSize: 12.5, color: "#556070", marginTop: 3 }}>Mini çubuklar son 3 enerji kesintisinin backup süresi (eski → yeni); kırmızı = yetersiz. Satır sırası değişmedi.</div>
+          </div>
+          <span style={{ fontSize: 12.5, color: "#556070" }}>{filtreliVeriler.length} saha</span>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", minWidth: 1080, borderCollapse: "collapse", fontSize: 13 }}>
+          <thead>
+            <tr>
+              {["Saha", "İlçe · cluster", "Akü", "Son 3 backup", "Ort. (dk)", "SPOF", "Gelir", "Saha durumu", "Durum", "Son not", ""].map((h, i) => (
+                <th key={i} scope="col" style={{ textAlign: i === 4 || i === 5 ? "right" : "left", padding: "9px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase",
+                  letterSpacing: ".04em", color: "#556070", background: "#F8FAFC", borderTop: "1px solid #E2E8F0", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
         {filtreliVeriler.map(saha => {
           const durumStil = DURUM_RENK[saha.durum] || DURUM_RENK["Normal"];
           const notAcik = acikNot === saha.site_id;
-
+          const td = { padding: "10px 12px", borderBottom: notAcik ? "none" : "1px solid #EEF2F6", verticalAlign: "middle" };
+          const kesintiler = [...(saha.son_kesintiler || [])].reverse();
           return (
-            <div key={saha.site_id} style={{
-              border: "1px solid #E2E8F0",
-              borderRadius: 10, background: "#fff", overflow: "hidden"
-            }}>
-              {/* Saha Başlığı */}
-              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px",
-                background: "#fff" }}>
-                <span aria-hidden="true" title={DURUM_ICON[saha.durum]} style={{ width: 10, height: 10, borderRadius: "50%", background: durumStil.text, flexShrink: 0 }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontWeight: 700, fontSize: 14, color: "#1E293B" }}>{saha.site_id}</span>
-                    <span style={{ fontSize: 11, padding: "1px 8px", borderRadius: 99,
-                      background: durumStil.bg, color: durumStil.text, border: `1px solid ${durumStil.border}`,
-                      fontWeight: 600 }}>{saha.durum}</span>
-                    {saha.son_not?.aksiyon_alindi && (
-                      <span style={{ fontSize: 11, padding: "1px 8px", borderRadius: 99,
-                        background: "#EAF3DE", color: "#2E6B0E", border: "1px solid #86EFAC" }}>
-                        ✓ {saha.son_not.aksiyon_turu || "Aksiyon Alındı"} — {saha.son_not.tarih ? new Date(saha.son_not.tarih).toLocaleDateString("tr-TR") : ""}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
-                    {saha.ilce} · {saha.cluster} · {saha.aku_bilgisi}
-                    {saha.ort_backup_dk != null && (
-                      <span style={{ marginLeft: 8 }}>· Ort. Backup: {saha.ort_backup_dk} dk</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Son 3 Kesinti Backup */}
-                <div style={{ display: "flex", gap: 6 }}>
-                  {saha.son_kesintiler.map((k, i) => (
-                    <div key={i} style={{
-                      textAlign: "center", padding: "4px 8px", borderRadius: 6,
-                      background: k.yetersiz ? "#FCEBEB" : "#EAF3DE",
-                      border: `1px solid ${k.yetersiz ? "#FCA5A5" : "#86EFAC"}`
-                    }}>
-                      <div style={{ fontSize: 9, color: "#94A3B8" }}>
-                        {k.tarih ? k.tarih.substring(8,10) + "." + k.tarih.substring(5,7) + "." + k.tarih.substring(2,4) : ""}
-                      </div>
-                      <div style={{ fontSize: 12, fontWeight: 600,
-                        color: k.yetersiz ? "#9B1C1C" : "#2E6B0E" }}>
-                        {k.sifir ? "0:00" : k.backup?.substring(0, 5)}
-                      </div>
-                    </div>
+            <Fragment key={saha.site_id}>
+            <tr style={{ background: notAcik ? "#F8FAFC" : "#fff" }}>
+              <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap" }}>{saha.site_id}</td>
+              <td style={{ ...td, color: "#334155" }}>{saha.ilce}<div style={{ fontSize: 11.5, color: "#556070" }}>{saha.cluster}</div></td>
+              <td style={{ ...td, color: "#334155", whiteSpace: "nowrap" }}>{saha.aku_bilgisi}</td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>
+                <span style={{ display: "inline-flex", gap: 4, alignItems: "flex-end", height: 22, verticalAlign: "middle" }}>
+                  {kesintiler.map((k, i) => (
+                    <span key={i} title={`${k.tarih ? k.tarih.substring(8,10) + "." + k.tarih.substring(5,7) + "." + k.tarih.substring(0,4) : ""} · ${k.sifir ? "0:00" : k.backup?.substring(0, 5)}`}
+                      style={{ width: 8, height: Math.max(4, Math.min(22, (k.backup_dakika || 0) / 8)), background: k.yetersiz ? "#B91C1C" : "#0F766E", borderRadius: 2 }} />
                   ))}
-                </div>
-
-                {/* Aksiyon Butonu */}
+                </span>
+                <span style={{ fontSize: 11.5, color: "#556070", marginLeft: 8 }}>
+                  {kesintiler.map((k, i) => (
+                    <span key={i} title={k.tarih || ""} style={{ color: k.yetersiz ? "#B91C1C" : "#0F766E", fontWeight: 600 }}>{i > 0 ? " · " : ""}{k.sifir ? "0:00" : k.backup?.substring(0, 5)}</span>
+                  ))}
+                </span>
+              </td>
+              <td style={{ ...td, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: saha.ort_backup_dk != null && saha.ort_backup_dk <= 60 ? "#B91C1C" : "#0F172A" }}>{saha.ort_backup_dk ?? "—"}</td>
+              <td style={{ ...td, textAlign: "right" }}>{saha.spof ?? "-"}</td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>{saha.gelir_bandi}</td>
+              <td style={{ ...td, color: "#334155" }}>{saha.saha_durumu}</td>
+              <td style={td}>
+                <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 999, background: durumStil.bg, color: durumStil.text, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" }}>{saha.durum}</span>
+                {saha.son_not?.aksiyon_alindi && (
+                  <div style={{ fontSize: 11, color: "#0F766E", fontWeight: 600, marginTop: 4, whiteSpace: "nowrap" }}>✓ {saha.son_not.aksiyon_turu || "Aksiyon Alındı"}{saha.son_not.tarih ? ` · ${new Date(saha.son_not.tarih).toLocaleDateString("tr-TR")}` : ""}</div>
+                )}
+              </td>
+              <td style={{ ...td, color: "#334155", maxWidth: 240 }}>
+                {saha.son_not ? (
+                  <span style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+                    <span style={{ flex: 1 }}><span style={{ color: "#556070" }}>{saha.son_not.tarih ? new Date(saha.son_not.tarih).toLocaleDateString("tr-TR") : ""}:</span> {saha.son_not.not_metni}</span>
+                    {(rol === "yetkili" || rol === "admin") && (
+                      <button aria-label="Notu sil" onClick={async () => {
+                        if (window.confirm("Bu notu silmek istediğinize emin misiniz?")) {
+                          await authFetch(`${API}/aku/not-sil/${saha.son_not.id}`, { method: "DELETE" });
+                          veriYukle();
+                        }
+                      }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 13, color: "#B91C1C", padding: 0 }}>🗑️</button>
+                    )}
+                  </span>
+                ) : <span style={{ color: "#94A3B8" }}>—</span>}
+              </td>
+              <td style={{ ...td, textAlign: "right" }}>
                 {(rol === "yetkili" || rol === "admin") && (
                   <button onClick={() => {
                     if (notAcik) {
@@ -1108,49 +1122,15 @@ export default function AkuTakip({ rol, hedefSaha }) {
                       setNotMetni(saha.son_not?.not_metni || "");
                       setAksiyonAlindi(saha.son_not?.aksiyon_alindi || false);
                     }
-                  }} style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid #E2E8F0",
-                    background: "#fff", cursor: "pointer", fontSize: 12, color: "#374151" }}>
-                    {notAcik ? "Kapat" : "🔧 Aksiyon"}
+                  }} style={{ height: 30, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1",
+                    background: "#fff", cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: "#0369A1", whiteSpace: "nowrap" }}>
+                    {notAcik ? "Kapat" : "Not gir"}
                   </button>
                 )}
-              </div>
-
-              {/* Önem Derecesi */}
-              {!saha.manuel && (
-                <div style={{ padding: "8px 16px", background: "#F8FAFC", borderTop: "1px solid #E2E8F0",
-                  fontSize: 12, color: "#475569", display: "flex", gap: 16 }}>
-                  <span>📌 <span style={{ fontWeight: 500 }}>Önem Derecesi:</span></span>
-                  <span>SPOF: <b>{saha.spof ?? '-'}</b></span>
-                  <span>Gelir: <b>{saha.gelir_bandi}</b></span>
-                  <span>Saha Durumu: <b>{saha.saha_durumu}</b></span>
-                </div>
-              )}
-
-              {/* Son Not */}
-              {saha.son_not && !notAcik && (
-                <div style={{ padding: "8px 16px", background: "#F0FDF4", borderTop: "1px solid #E2E8F0",
-                  fontSize: 12, color: "#166534", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span>
-                    📋 <span style={{ fontWeight: 500 }}>
-                      {saha.son_not.tarih ? new Date(saha.son_not.tarih).toLocaleDateString("tr-TR") : ""}
-                      {saha.son_not.aksiyon_alindi ? ` ✓ ${saha.son_not.aksiyon_turu || "Aksiyon Alındı"}` : ""}:
-                    </span> {saha.son_not.not_metni}
-                  </span>
-                  {(rol === "yetkili" || rol === "admin") && (
-                    <button onClick={async () => {
-                      if (window.confirm("Bu notu silmek istediğinize emin misiniz?")) {
-                          await authFetch(`${API}/aku/not-sil/${saha.son_not.id}`, { method: "DELETE" });
-                          veriYukle();
-                      }
-                    }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 14,
-                      color: "#E24B4A", padding: "2px 6px" }}>🗑️</button>
-                  )}
-
-                </div>
-              )}
-
-              {/* Not Girişi */}
-              {notAcik && (
+              </td>
+            </tr>
+            {notAcik && (
+              <tr><td colSpan={11} style={{ padding: 0, borderBottom: "1px solid #EEF2F6" }}>
                 <div style={{ padding: "12px 16px", borderTop: "1px solid #E2E8F0", background: "#FAFAFA" }}>
                   <textarea
                     value={notMetni}
@@ -1183,10 +1163,14 @@ export default function AkuTakip({ rol, hedefSaha }) {
                     </button>
                   </div>
                 </div>
-              )}
-            </div>
+              </td></tr>
+            )}
+            </Fragment>
           );
         })}
+          </tbody>
+        </table>
+        </div>
       </div>
 
       {filtreliVeriler.length === 0 && (

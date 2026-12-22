@@ -1,5 +1,5 @@
-import { Tiles, Tile, Kart, SutunGrafik } from "./ui";
-import { useState, useEffect } from "react";
+import { Tiles, Tile, Kart, SutunGrafik, Chip } from "./ui";
+import { useState, useEffect, Fragment } from "react";
 
 const API = "";
 const authFetch = (url, options = {}) => {
@@ -200,13 +200,31 @@ export default function SicaklikTakip({ rol }) {
             <Tile etiket="Sıcaklık kesintisi" deger={toplamK.toLocaleString("tr-TR")} baglam={`${seciliYil ?? "Tüm yıllar"} · ${ozet.toplam} tekil saha`} />
             <Tile etiket="Kritik (3+)" deger={ozet.kritik} baglam={`Riskli ${ozet.riskli} · Uyarı ${ozet.uyari} · Takip ${ozet.takipEdiliyor}`} chip="Listele" chipTur="bad" onClick={() => setFiltre("Kritik")} aktif={filtre === "Kritik"} />
             <Tile etiket="Tekrar uyarısı" deger={ozet.tekrarUyari} baglam="Aksiyon sonrası yeniden sıcaklık kesintisi" chip="İzle" chipTur="warn" onClick={() => setFiltre("Tekrar Uyarı")} aktif={filtre === "Tekrar Uyarı"} />
-            <Tile etiket="Ortak kritik saha" deger={ortakKritikSahalar.length} baglam="Akü + sıcaklık birlikte (tüm yıllar)" chip="Öncelik" chipTur="bad" onClick={() => setOrtakKritikAcik(true)} />
+            <Tile etiket="Ortak kritik saha" deger={ortakKritikSahalar.length} baglam="Birden çok yılda kritik olan saha" chip="Öncelik" chipTur="bad" onClick={() => setOrtakKritikAcik(true)} />
             <Tile etiket="Yaz ayları payı" deger={toplamK ? `%${Math.round((yaz / toplamK) * 100)}` : "—"} baglam="Haziran–Ağustos" />
           </Tiles>
-          <Kart baslik="Aylık sıcaklık kesintisi" alt={`Kesinti adedi · ${seciliYil ?? "tüm yıllar"}`}
+          <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "stretch" }}>
+          <Kart style={{ flex: "2 1 640px" }} baslik="Aylık sıcaklık kesintisi" alt={`Kesinti adedi · ${seciliYil ?? "tüm yıllar"}`}
             sag={<span style={{ fontSize: 12.5, color: "#556070" }}><span style={{ color: "#EA580C" }}>■</span> Yaz ayları <span style={{ color: "#94A3B8", marginLeft: 10 }}>■</span> Diğer aylar</span>}>
             <SutunGrafik veri={AYLAR.map((a, i) => ({ etiket: a.slice(0, 3), deger: aylik[i], renk: i >= 5 && i <= 7 ? "#EA580C" : "#94A3B8" }))} />
           </Kart>
+          <Kart style={{ flex: "1 1 340px" }} baslik="Ortak kritik sahalar" alt="Birden çok yılda kritik; öncelikli klima kontrolü"
+            sag={ortakKritikSahalar.length > 0 ? <button onClick={() => setOrtakKritikAcik(true)} style={{ height: 30, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: "#0369A1" }}>Tümü ({ortakKritikSahalar.length})</button> : null}>
+            {ortakKritikSahalar.length === 0 ? <div style={{ fontSize: 13, color: "#94A3B8" }}>Ortak kritik saha yok</div> : (
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                {[...ortakKritikSahalar].sort((x, y) => (y.kritik_yil_sayisi || 0) - (x.kritik_yil_sayisi || 0)).slice(0, 5).map((o, i) => (
+                  <div key={o.site_id} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "center", padding: "9px 0", borderTop: i ? "1px solid #EEF2F6" : "none" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                      <span style={{ fontWeight: 700, fontSize: 14 }}>{o.site_id}</span>
+                      <span style={{ fontSize: 12.5, color: "#556070" }}>{o.ilce} · {o.cluster}</span>
+                    </div>
+                    <Chip tur="bad">{o.kritik_yil_sayisi} yıl kritik</Chip>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Kart>
+          </div>
         </>);
       })()}
 
@@ -428,63 +446,53 @@ export default function SicaklikTakip({ rol }) {
       )}
 
 
-      {/* Saha Listesi */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {/* Saha Listesi (taslak: tablo) */}
+      <div className="koru" style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, overflow: "hidden", boxShadow: "0 1px 2px rgba(15,23,42,.04)" }}>
+        <div style={{ padding: "16px 20px 10px", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 600 }}>Sıcaklık kaynaklı kesinti yaşayan sahalar · {filtre}</div>
+            <div style={{ fontSize: 12.5, color: "#556070", marginTop: 3 }}>Son 3 kesinti süresi dakika olarak (yeni → eski). Satır sırası değişmedi.</div>
+          </div>
+          <span style={{ fontSize: 12.5, color: "#556070" }}>{filtreliVeriler.length} saha</span>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", minWidth: 1000, borderCollapse: "collapse", fontSize: 13 }}>
+          <thead>
+            <tr>
+              {["Saha", "İlçe · cluster", "Kesinti", "Toplam (sa)", "Ort. (sa)", "Aylık dağılım", "Son 3 kesinti", "Durum", "Son aksiyon", ""].map((h, i) => (
+                <th key={i} scope="col" style={{ textAlign: i >= 2 && i <= 4 ? "right" : "left", padding: "9px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase",
+                  letterSpacing: ".04em", color: "#556070", background: "#F8FAFC", borderTop: "1px solid #E2E8F0", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
         {filtreliVeriler.map(saha => {
           const riskStil = RISK_RENK[saha.risk] || RISK_RENK["Takipte"];
           const notAcik = acikNot === saha.site_id;
-
+          const td = { padding: "10px 12px", borderBottom: notAcik ? "none" : "1px solid #EEF2F6", verticalAlign: "middle" };
           return (
-            <div key={saha.site_id} style={{
-              border: "1px solid #E2E8F0",
-              borderRadius: 10, background: "#fff", overflow: "hidden"
-            }}>
-              {/* Saha Başlığı */}
-              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px",
-                background: "#fff" }}>
-                <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: riskStil.text, flexShrink: 0 }} title={RISK_ICON[saha.risk]} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontWeight: 700, fontSize: 14, color: "#1E293B" }}>{saha.site_id}</span>
-                    <span style={{ fontSize: 11, padding: "1px 8px", borderRadius: 99,
-                      background: riskStil.bg, color: riskStil.text, border: `1px solid ${riskStil.border}`,
-                      fontWeight: 600 }}>{saha.risk}</span>
-                    <span style={{ fontSize: 11, color: "#64748B" }}>
-                      {saha.kesinti_sayisi} kesinti · {saha.toplam_sure} sa toplam · Ort. {saha.ort_sure} sa
-                    </span>
-                    {saha.son_not && (
-                      <span style={{ fontSize: 11, padding: "1px 8px", borderRadius: 99,
-                        background: "#EAF3DE", color: "#2E6B0E", border: "1px solid #86EFAC" }}>
-                        ✓ {saha.son_not.aksiyon_turu} — {formatTarih(saha.son_not.tarih)}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
-                    {saha.ilce} · {saha.cluster}
-                    {saha.aylik_dagilim && Object.keys(saha.aylik_dagilim).length > 0 && (
-                      <span style={{ marginLeft: 8 }}>
-                        ({Object.entries(saha.aylik_dagilim).map(([ay, adet]) => `${ay}:${adet}`).join(', ')})
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Son 3 Kesinti */}
-                <div style={{ display: "flex", gap: 6 }}>
-                  {saha.son_kesintiler.map((k, i) => (
-                    <div key={i} style={{
-                      textAlign: "center", padding: "4px 8px", borderRadius: 6,
-                      background: "#fff", border: "1px solid #E2E8F0"
-                    }}>
-                      <div style={{ fontSize: 9, color: "#94A3B8" }}>{formatTarih(k.tarih)}</div>
-                      <div style={{ fontSize: 12, fontWeight: 600, color: "#D85A30" }}>
-                        {k.kesinti_sure_saat ? `${Math.round(k.kesinti_sure_saat * 60)}dk` : "-"}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Aksiyon Butonu */}
+            <Fragment key={saha.site_id}>
+            <tr style={{ background: notAcik ? "#F8FAFC" : "#fff" }}>
+              <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap" }}>{saha.site_id}</td>
+              <td style={{ ...td, color: "#334155" }}>{saha.ilce}<div style={{ fontSize: 11.5, color: "#556070" }}>{saha.cluster}</div></td>
+              <td style={{ ...td, textAlign: "right", fontWeight: 700 }}>{saha.kesinti_sayisi}</td>
+              <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{saha.toplam_sure}</td>
+              <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{saha.ort_sure}</td>
+              <td style={{ ...td, fontSize: 12, color: "#556070" }}>{saha.aylik_dagilim ? Object.entries(saha.aylik_dagilim).map(([ay, adet]) => `${ay}:${adet}`).join(", ") : ""}</td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>
+                {(saha.son_kesintiler || []).map((k, i) => (
+                  <span key={i} title={formatTarih(k.tarih)} style={{ fontSize: 12, fontWeight: 600, color: "#C2410C" }}>
+                    {i > 0 ? <span style={{ color: "#94A3B8" }}> · </span> : ""}{k.kesinti_sure_saat ? `${Math.round(k.kesinti_sure_saat * 60)} dk` : "-"}
+                  </span>
+                ))}
+              </td>
+              <td style={td}>
+                <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 999, background: riskStil.bg, color: riskStil.text, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" }}>{saha.risk}</span>
+              </td>
+              <td style={{ ...td, fontSize: 12.5 }} title={saha.son_not?.not_metni || ""}>
+                {saha.son_not ? <span style={{ color: "#0F766E", fontWeight: 600 }}>✓ {saha.son_not.aksiyon_turu} · {formatTarih(saha.son_not.tarih)}</span> : <span style={{ color: "#94A3B8" }}>—</span>}
+              </td>
+              <td style={{ ...td, textAlign: "right" }}>
                 {(rol === "yetkili" || rol === "admin") && (
                   <button onClick={() => {
                     if (notAcik) {
@@ -494,15 +502,15 @@ export default function SicaklikTakip({ rol }) {
                       setNotMetni(saha.son_not?.not_metni || "");
                       setAksiyonTuru(saha.son_not?.aksiyon_turu || "Bakım Yapıldı");
                     }
-                  }} style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid #E2E8F0",
-                    background: "#fff", cursor: "pointer", fontSize: 12, color: "#374151", flexShrink: 0 }}>
-                    {notAcik ? "Kapat" : "🔧 Aksiyon"}
+                  }} style={{ height: 30, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1",
+                    background: "#fff", cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: "#0369A1", whiteSpace: "nowrap" }}>
+                    {notAcik ? "Kapat" : "Not gir"}
                   </button>
                 )}
-              </div>
-
-              {/* Not Girişi */}
-              {notAcik && (
+              </td>
+            </tr>
+            {notAcik && (
+              <tr><td colSpan={10} style={{ padding: 0, borderBottom: "1px solid #EEF2F6" }}>
                 <div style={{ padding: "12px 16px", borderTop: "1px solid #E2E8F0", background: "#FAFAFA" }}>
                   <textarea
                     value={notMetni}
@@ -537,10 +545,14 @@ export default function SicaklikTakip({ rol }) {
                     </button>
                   </div>
                 </div>
-              )}
-            </div>
+              </td></tr>
+            )}
+            </Fragment>
           );
         })}
+          </tbody>
+        </table>
+        </div>
       </div>
 
       {filtreliVeriler.length === 0 && (

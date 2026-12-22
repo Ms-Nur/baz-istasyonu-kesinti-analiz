@@ -102,3 +102,70 @@ export function AvbGunlukIsi({ network }) {
     </Kart>
   );
 }
+
+export function AvbClusterOzet({ network }) {
+  const [v, setV] = useState(null);
+  const [sira, setSira] = useState(["cluster", 1]);
+  useEffect(() => {
+    let iptal = false;
+    al(`/avb/cluster-ozet?network=${encodeURIComponent(network)}`).then((d) => { if (!iptal) setV(d); }).catch(() => {});
+    return () => { iptal = true; };
+  }, [network]);
+  if (!v || v.hata || v.bos) return null;
+  const [k, y] = sira;
+  const satir = [...v.satirlar].sort((a, b) => (a[k] == null ? 1 : b[k] == null ? -1 : (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * y));
+  const kol = [["cluster", "Cluster", 0], ["katsayi", "Katsayı", 1], ["gun", "Gün", 1], ["h1_gun", "H1 gün", 1], ["h2_gun", "H2 gün", 1], ["puan", "Puan", 1], ["agirlikli", "Ağırlıklı", 1], ["h1_basari", "H1 başarısı", 0]];
+  const th = { padding: "9px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".04em", color: RENK.ikincil, background: "#F8FAFC", borderTop: `1px solid ${RENK.cizgi}`, borderBottom: `1px solid ${RENK.cizgi}`, cursor: "pointer", whiteSpace: "nowrap" };
+  const td = { padding: "10px 12px", borderBottom: "1px solid #EEF2F6", fontVariantNumeric: "tabular-nums" };
+  const ft = { ...td, borderTop: `1px solid ${RENK.cizgi}`, borderBottom: "none", fontWeight: 700 };
+  return (
+    <Kart baslik={`Cluster bazlı özet · ${network === "LTE" ? "LTE" : "2G3G"} · ${gT(v.rapor)}.${v.rapor.slice(0, 4)} raporu`}
+      alt="Sütun başlığına tıklayınca sıralanır. Ağırlıklı = puan × katsayı; aylık final = ağırlıklı toplam ÷ katsayı toplamı.">
+      <div style={{ overflowX: "auto" }}>
+        <table className="koru" style={{ width: "100%", minWidth: 820, borderCollapse: "collapse", fontSize: 13 }}>
+          <thead>
+            <tr>{kol.map(([a, ad, sag]) => (
+              <th key={a} scope="col" onClick={() => setSira([a, k === a ? -y : 1])} aria-sort={k === a ? (y > 0 ? "ascending" : "descending") : "none"}
+                style={{ ...th, textAlign: sag ? "right" : "left", width: a === "h1_basari" ? "28%" : undefined }}>{ad}{k === a ? (y > 0 ? " ▲" : " ▼") : ""}</th>
+            ))}</tr>
+          </thead>
+          <tbody>
+            {satir.map((r) => {
+              const pc = r.h1_basari ?? 0;
+              const bc = pc >= 65 ? RENK.ok : pc >= 50 ? RENK.warn : RENK.bad;
+              return (
+                <tr key={r.cluster}>
+                  <td style={{ ...td, fontWeight: 600 }}>{r.cluster}</td>
+                  <td style={{ ...td, textAlign: "right" }}>{r.katsayi ?? "—"}</td>
+                  <td style={{ ...td, textAlign: "right" }}>{r.gun ?? "—"}</td>
+                  <td style={{ ...td, textAlign: "right" }}>{r.h1_gun ?? "—"}</td>
+                  <td style={{ ...td, textAlign: "right" }}>{r.h2_gun ?? "—"}</td>
+                  <td style={{ ...td, textAlign: "right" }}>{s2(r.puan)}</td>
+                  <td style={{ ...td, textAlign: "right", fontWeight: 700 }}>{s2(r.agirlikli)}</td>
+                  <td style={td}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span style={{ flex: 1, height: 8, background: "#EEF2F6", borderRadius: 4, overflow: "hidden" }}>
+                        <span style={{ display: "block", height: "100%", width: `${Math.min(100, pc)}%`, background: bc }} />
+                      </span>
+                      <span style={{ width: 44, textAlign: "right", fontWeight: 600 }}>{r.h1_basari != null ? `%${Math.round(r.h1_basari)}` : "—"}</span>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td style={ft}>Bölge</td>
+              <td style={{ ...ft, textAlign: "right" }}>{v.toplam_katsayi}</td>
+              <td style={ft} colSpan={4} />
+              <td style={{ ...ft, textAlign: "right" }}>{s2(v.toplam_agirlikli)}</td>
+              <td style={ft}>Aylık final = {s2(v.toplam_agirlikli)} / {v.toplam_katsayi} = {v.toplam_katsayi ? s2(v.toplam_agirlikli / v.toplam_katsayi) : "—"}
+                {v.aylik_final != null && <span style={{ fontWeight: 500, color: RENK.ikincil }}> (raporda {s2(v.aylik_final)})</span>}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Kart>
+  );
+}
