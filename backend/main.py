@@ -5244,10 +5244,11 @@ def kpi_gun_notlar(baslangic: str = None, bitis: str = None, teknoloji: str = No
     if teknoloji:
         sql += " AND teknoloji = ?"; par.append(teknoloji)
     df = df_oku(sql + " ORDER BY tarih, id", conn, params=par)
-    kon = df_oku("SELECT tarih, teknoloji, dx, dy FROM kpi_not_konum" + (" WHERE teknoloji=?" if teknoloji else ""), conn,
+    kon = df_oku("SELECT tarih, teknoloji, dx, dy, genislik FROM kpi_not_konum" + (" WHERE teknoloji=?" if teknoloji else ""), conn,
                  params=[teknoloji] if teknoloji else [])
     conn.close()
-    konum = {f"{r['tarih']}|{r['teknoloji']}": {"dx": float(r['dx']), "dy": float(r['dy'])} for _, r in kon.iterrows()}
+    konum = {f"{r['tarih']}|{r['teknoloji']}": {"dx": float(r['dx']), "dy": float(r['dy']),
+                                                 "w": None if pd.isna(r['genislik']) else float(r['genislik'])} for _, r in kon.iterrows()}
     return {"notlar": df.to_dict('records'), "konum": konum}
 
 
@@ -5431,12 +5432,15 @@ def kpi_not_konum(data: dict, token_data=Depends(rol_kontrol("yetkili"))):
         tarih = str(data.get('tarih', ''))[:10]
         tek = str(data.get('teknoloji', '2g3g')).lower()
         dx, dy = float(data.get('dx', 0)), float(data.get('dy', 0))
+        gen = data.get('genislik')
+        gen = None if gen in (None, "") else max(90.0, min(360.0, float(gen)))
     except (TypeError, ValueError):
         return {"basarili": False}
     conn = baglanti_olustur()
     c = conn.cursor()
-    c.execute("""INSERT INTO kpi_not_konum (tarih, teknoloji, dx, dy) VALUES (?, ?, ?, ?)
-                 ON CONFLICT (tarih, teknoloji) DO UPDATE SET dx=EXCLUDED.dx, dy=EXCLUDED.dy""", (tarih, tek, dx, dy))
+    c.execute("""INSERT INTO kpi_not_konum (tarih, teknoloji, dx, dy, genislik) VALUES (?, ?, ?, ?, ?)
+                 ON CONFLICT (tarih, teknoloji) DO UPDATE SET dx=EXCLUDED.dx, dy=EXCLUDED.dy,
+                 genislik=COALESCE(EXCLUDED.genislik, kpi_not_konum.genislik)""", (tarih, tek, dx, dy, gen))
     conn.commit()
     conn.close()
     return {"basarili": True}

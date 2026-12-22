@@ -43,6 +43,9 @@ export default function KpiGunNot({ rol }) {
   const [pngMesgul, setPngMesgul] = useState(false);
   const [konum, setKonum] = useState({});        // { tarih: {dx, dy} } — not kutusunun noktaya göre yeri (%)
   const [surukle, setSurukle] = useState(null);  // { tarih, x0, y0, dx0, dy0 }
+  const [boyut, setBoyut] = useState(null);      // { tarih, x0, w0 } — kutu genişliği köşeden çekilerek değişir
+  const VARS_GEN = 170, MIN_GEN = 90, MAX_GEN = 360;
+  const konumKaydet = (tarih, k) => authFetch("/kpi/not-konum", { method: "PUT", body: JSON.stringify({ tarih, teknoloji: tek, dx: k.dx, dy: k.dy, genislik: k.w ?? null }) }).catch(() => {});
   const ref = useRef(null);
   const alanRef = useRef(null);
   const [alanBoy, setAlanBoy] = useState({ w: 900, h: 330 });
@@ -162,7 +165,7 @@ export default function KpiGunNot({ rol }) {
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{tek === "2g3g" ? "2G3G" : "LTE"} günlük gerçekleşme · {donemEtiket}</h3>
-          <p style={{ margin: 0, fontSize: 12.5, color: "#556070" }}>Noktaya tıklayın: sağda o günün 3G / 4G data lost kırılımı açılır; kısa not ekleyip silebilirsiniz. Not kutularını sürükleyerek grafikte istediğiniz yere koyabilirsiniz; yer kaydedilir ve PNG’de de aynı görünür. Notlar siz silene kadar saklanır; dönem değişince o dönemin notları görünür.</p>
+          <p style={{ margin: 0, fontSize: 12.5, color: "#556070" }}>Noktaya tıklayın: sağda o günün 3G / 4G data lost kırılımı açılır; kısa not ekleyip silebilirsiniz. Not kutularını sürükleyerek grafikte istediğiniz yere koyabilirsiniz; sağ alt köşedeki tutamaçtan çekerek kutuyu küçültüp büyütebilirsiniz (çift tık: varsayılan boyut); yer ve boyut kaydedilir, PNG’de de aynı görünür. Notlar siz silene kadar saklanır; dönem değişince o dönemin notları görünür.</p>
           <div style={{ marginTop: 10 }}>{donemSecici}</div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -212,11 +215,12 @@ export default function KpiGunNot({ rol }) {
                 const px = X(i) / W * 100, py = Y(s[`kpi_${tek}`]) / H * 100;
                 const vars = { dx: (sira % 2 ? 6 : -6), dy: -(16 + (sira % 3) * 13) };
                 sira += 1;
-                const k0 = konum[s.tarih] || vars;
+                const k0 = { ...vars, ...(konum[s.tarih] || {}) };
+                const gen = Math.max(MIN_GEN, Math.min(MAX_GEN, k0.w || VARS_GEN));
                 // Kutu grafik alanının dışına taşmasın (ekranda ve PNG'de): yatayda yarım kutu, dikeyde kutu yüksekliği kadar sınırla
-                const yarim = 88 / alanBoy.w * 100, boy = 62 / alanBoy.h * 100;
+                const yarim = (gen / 2 + 3) / alanBoy.w * 100, boy = (gen < 130 ? 72 : 62) / alanBoy.h * 100;
                 const kx = Math.min(100 - yarim, Math.max(yarim, px + k0.dx)), ky = Math.min(100, Math.max(boy, py + k0.dy));
-                const k = { dx: kx - px, dy: ky - py };
+                const k = { dx: kx - px, dy: ky - py, w: k0.w, gen };
                 return { s, px, py, k };
               }).filter(Boolean);
               return (
@@ -230,21 +234,37 @@ export default function KpiGunNot({ rol }) {
                       onPointerMove={yetkili ? (e => {
                         if (!surukle || surukle.tarih !== s.tarih || !alanRef.current) return;
                         const r = alanRef.current.getBoundingClientRect();
-                        setKonum(o => ({ ...o, [s.tarih]: { dx: surukle.dx0 + (e.clientX - surukle.x0) / r.width * 100, dy: surukle.dy0 + (e.clientY - surukle.y0) / r.height * 100 } }));
+                        setKonum(o => ({ ...o, [s.tarih]: { ...(o[s.tarih] || {}), dx: surukle.dx0 + (e.clientX - surukle.x0) / r.width * 100, dy: surukle.dy0 + (e.clientY - surukle.y0) / r.height * 100 } }));
                       }) : undefined}
                       onPointerUp={yetkili ? (() => {
                         if (!surukle) return;
-                        const k2 = konum[s.tarih] || k;
-                        authFetch("/kpi/not-konum", { method: "PUT", body: JSON.stringify({ tarih: s.tarih, teknoloji: tek, dx: k2.dx, dy: k2.dy }) }).catch(() => {});
+                        konumKaydet(s.tarih, { ...k, ...(konum[s.tarih] || {}) });
                         setSurukle(null);
                       }) : undefined}
                       title={yetkili ? "Sürükleyerek yerini değiştirin" : undefined}
                       style={{ position: "absolute", left: `${px + k.dx}%`, top: `${py + k.dy}%`, transform: "translate(-50%, -100%)",
-                        width: 170, background: "#0F172A", color: "#fff", borderRadius: 8, padding: "6px 8px", fontSize: 11, lineHeight: 1.35,
+                        width: k.gen, boxSizing: "border-box", background: "#0F172A", color: "#fff", borderRadius: 8, padding: k.gen < 130 ? "5px 14px 5px 7px" : "6px 16px 6px 8px",
+                        fontSize: k.gen < 130 ? 10 : k.gen > 240 ? 12 : 11, lineHeight: 1.35, overflowWrap: "anywhere",
                         cursor: yetkili ? (surukle?.tarih === s.tarih ? "grabbing" : "grab") : "default", touchAction: "none", userSelect: "none",
                         boxShadow: "0 4px 12px rgba(15,23,42,.25)", zIndex: surukle?.tarih === s.tarih ? 5 : 2 }}>
                       <div style={{ fontWeight: 700, color: "#FDBA74" }}>{trTarih(s.tarih).slice(0, 5)} · {yuzde(s[`kpi_${tek}`])}</div>
                       {notMap[s.tarih].map(n => <div key={n.id}>• {n.not_metni}</div>)}
+                      {yetkili && (
+                        <span role="separator" aria-label="Not kutusunu boyutlandır" title="Çekerek genişliği değiştirin · çift tıkla: varsayılan boyut"
+                          data-html2canvas-ignore="true"
+                          onPointerDown={e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setBoyut({ tarih: s.tarih, x0: e.clientX, w0: k.gen }); }}
+                          onPointerMove={e => {
+                            if (!boyut || boyut.tarih !== s.tarih) return;
+                            e.stopPropagation();
+                            // kutu ortalı durduğu için kenar farkının iki katı kadar genişler
+                            const w = Math.round(Math.max(MIN_GEN, Math.min(MAX_GEN, boyut.w0 + (e.clientX - boyut.x0) * 2)));
+                            setKonum(o => ({ ...o, [s.tarih]: { ...k, ...(o[s.tarih] || {}), w } }));
+                          }}
+                          onPointerUp={e => { if (!boyut) return; e.stopPropagation(); konumKaydet(s.tarih, { ...k, ...(konum[s.tarih] || {}) }); setBoyut(null); }}
+                          onDoubleClick={e => { e.stopPropagation(); const k2 = { ...k, ...(konum[s.tarih] || {}), w: VARS_GEN }; setKonum(o => ({ ...o, [s.tarih]: k2 })); konumKaydet(s.tarih, k2); }}
+                          style={{ position: "absolute", right: 2, bottom: 2, width: 12, height: 12, cursor: "ew-resize", touchAction: "none",
+                            background: "linear-gradient(135deg, transparent 50%, #94A3B8 50%, #94A3B8 60%, transparent 60%, transparent 72%, #94A3B8 72%, #94A3B8 82%, transparent 82%)" }} />
+                      )}
                     </div>
                   ))}
                 </>

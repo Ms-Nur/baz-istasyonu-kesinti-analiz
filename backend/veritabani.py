@@ -459,6 +459,8 @@ def tablo_olustur():
             PRIMARY KEY (tarih, teknoloji)
         )
     """)
+    # not kutusunun kullanıcı tarafından ayarlanan genişliği (px); yoksa varsayılan
+    cursor.execute("ALTER TABLE kpi_not_konum ADD COLUMN IF NOT EXISTS genislik REAL")
     # Admin › İşlem geçmişi: kim, neyi, ne zaman yaptı (POST/PUT/DELETE istekleri)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS islem_log (
