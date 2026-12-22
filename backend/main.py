@@ -2223,6 +2223,27 @@ def _revize_aksiyon_yaz(site_id: str, aksiyon_metni: str, yil: int = None):
     except Exception as e:
         print(f"Revize aksiyon yazma hatası: {e}")
 
+def _gun_devri_satirlarini_at(df: pd.DataFrame) -> pd.DataFrame:
+    """Gün devreden enerji kesintisi revizede iki satırdır: 1. gün 23:59'da biter, ertesi gün 00:00'da başlayan
+    satıra aynı backup tekrar yazılır. Saha bir kez kesilmiştir, backup bir kez basar: devam satırları atılır
+    (ilk günün satırı kalır). kesinti_baslangic / kesinti_bitis kolonları yoksa df olduğu gibi döner."""
+    if df.empty or 'kesinti_baslangic' not in df or 'kesinti_bitis' not in df:
+        return df
+    def dk(v):
+        try:
+            p = str(v).strip().split(':'); return int(p[0]) * 60 + int(p[1])
+        except Exception:
+            return None
+    d = df.copy()
+    d['_t'] = pd.to_datetime(d['tarih'], errors='coerce')
+    d = d.sort_values(['site_id', '_t'])
+    bas = d['kesinti_baslangic'].map(dk)
+    bit = d['kesinti_bitis'].map(dk)
+    devam = ((d['site_id'] == d['site_id'].shift(1)) & ((d['_t'] - d['_t'].shift(1)).dt.days == 1)
+             & (bas == 0) & (bit.shift(1) >= 23 * 60 + 59))
+    return df.loc[d.index[~devam.values]]
+
+
 def _aku_analiz_hesapla(yil: int = None):
     """
     Akü analiz: revizenin en güncel halinden son 3 kesintinin backup süresi baz alınır.
@@ -2238,7 +2259,8 @@ def _aku_analiz_hesapla(yil: int = None):
     conn = baglanti_olustur()
     if canli_mod:
         df = df_oku("""
-            SELECT site_id, tarih, backup, aku_bilgisi, il, ilce, cluster, problem_turu, spof, gelir, saha_durumu
+            SELECT site_id, tarih, backup, aku_bilgisi, il, ilce, cluster, problem_turu, spof, gelir, saha_durumu,
+                   kesinti_baslangic, kesinti_bitis
             FROM kesintiler
             WHERE problem_turu LIKE '%ELEKTRIK%' AND problem_turu NOT LIKE '%GEÇİŞ%' AND problem_turu NOT LIKE '%GECIS%' AND COALESCE(kok_sebep,'') NOT ILIKE '%SMALLCELL%' AND COALESCE(alt_kirilim,'') NOT ILIKE '%SMALLCELL%'
             AND aku_bilgisi != '' AND aku_bilgisi IS NOT NULL
@@ -2247,7 +2269,8 @@ def _aku_analiz_hesapla(yil: int = None):
         en_son_satir = df_oku("SELECT MAX(tarih) AS en_son FROM kesintiler", conn)
     else:
         df = df_oku("""
-            SELECT site_id, tarih, backup, aku_bilgisi, il, ilce, cluster, problem_turu, spof, gelir, saha_durumu
+            SELECT site_id, tarih, backup, aku_bilgisi, il, ilce, cluster, problem_turu, spof, gelir, saha_durumu,
+                   kesinti_baslangic, kesinti_bitis
             FROM kesintiler
             WHERE problem_turu LIKE '%ELEKTRIK%' AND problem_turu NOT LIKE '%GEÇİŞ%' AND problem_turu NOT LIKE '%GECIS%' AND COALESCE(kok_sebep,'') NOT ILIKE '%SMALLCELL%' AND COALESCE(alt_kirilim,'') NOT ILIKE '%SMALLCELL%'
             AND aku_bilgisi != '' AND aku_bilgisi IS NOT NULL
@@ -2257,6 +2280,8 @@ def _aku_analiz_hesapla(yil: int = None):
         en_son_satir = df_oku("SELECT MAX(tarih) AS en_son FROM kesintiler WHERE yil=?", conn, params=(yil,))
     notlar = df_oku("SELECT * FROM aku_notlar ORDER BY olusturma_tarihi DESC", conn)
     conn.close()
+    # gün devreden kesinti tek kesinti: aynı backup iki kez "son 3"e girmesin
+    df = _gun_devri_satirlarini_at(df).sort_values(['site_id', 'tarih'], ascending=[True, False])
 
     en_son_tarih = pd.to_datetime(en_son_satir.iloc[0]['en_son'], errors='coerce') if not en_son_satir.empty else pd.NaT
     alt_sinir_tarih = (en_son_tarih.replace(day=1) - pd.DateOffset(months=5)) if pd.notna(en_son_tarih) else None
@@ -4409,11 +4434,12 @@ def aku_genel_backup_durumlari(response: Response, token_data = Depends(rol_kont
         except Exception:
             override_df = pd.DataFrame()
         backup_df = df_oku("""
-            SELECT site_id, backup, tarih FROM kesintiler
+            SELECT site_id, backup, tarih, kesinti_baslangic, kesinti_bitis FROM kesintiler
             WHERE problem_turu LIKE '%ELEKTRIK%' AND problem_turu NOT LIKE '%GEÇİŞ%' AND problem_turu NOT LIKE '%GECIS%' AND COALESCE(kok_sebep,'') NOT ILIKE '%SMALLCELL%' AND COALESCE(alt_kirilim,'') NOT ILIKE '%SMALLCELL%' AND aku_bilgisi != '' AND aku_bilgisi IS NOT NULL
             AND yil = ? ORDER BY site_id, tarih DESC
         """, conn, params=(_guncel_yil(),))
         conn.close()
+        backup_df = _gun_devri_satirlarini_at(backup_df).sort_values(['site_id', 'tarih'], ascending=[True, False])
 
         ort_backup = {}
         for site_id, grup in backup_df.groupby('site_id'):
