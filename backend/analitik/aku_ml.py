@@ -261,7 +261,8 @@ def guncel_risk(df: pd.DataFrame, veri: pd.DataFrame, seed=42, ilk_n=20) -> list
     simdi['olasilik'] = rf.predict_proba(_matris(simdi))[:, 1]
     simdi['kural'] = kural_tahmin(simdi)
     out = []
-    for _, r in simdi.sort_values('olasilik', ascending=False).head(ilk_n).iterrows():
+    sirali = simdi.sort_values('olasilik', ascending=False)
+    for _, r in (sirali if ilk_n is None else sirali.head(ilk_n)).iterrows():
         out.append({
             'site_id': r['site_id'], 'il': r['il'], 'cluster': r['cluster'], 'aku_bilgisi': r['aku_bilgisi'],
             'olasilik': round(float(r['olasilik']), 3), 'kural_kritik': bool(r['kural']),
@@ -290,6 +291,8 @@ def analiz(df: pd.DataFrame, test_baslangic=None) -> dict:
         'tanim': {'kritik_dk': KRITIK_DK, 'min_gecmis': MIN_GECMIS,
                   'test_baslangic': str(pd.Timestamp(test_baslangic).date()),
                   'veri_araligi': [str(d['tarih'].min().date()), str(d['tarih'].max().date())]},
-        'guncel_risk': guncel_risk(df, veri),
     })
+    tum = guncel_risk(df, veri, ilk_n=None)
+    sonuc['guncel_risk'] = tum[:20]          # Akademik Analiz ekranı (ilk 20) — değişmedi
+    sonuc['tum_risk'] = tum                  # Akü Takip: tüm sahalar için ML risk sütunu/sekmesi
     return sonuc

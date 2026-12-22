@@ -1,4 +1,5 @@
 import { Tiles, Tile, Kart, SutunGrafik } from "./ui";
+import AkuMlRisk, { useAkuMl, YUKSEK, riskYaz, riskRenk } from "./AkuMlRisk";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import BackupIhtiyac from "./BackupIhtiyac";
 
@@ -580,7 +581,10 @@ function SahaDurumuOzetTablosu({ yenilemeId }) {
   );
 }
 
+const liste_ml = (veriler, harita) => veriler.filter((v) => !v.manuel && (harita[v.site_id] ?? 0) >= YUKSEK).length;
+
 export default function AkuTakip({ rol, hedefSaha }) {
+  const ml = useAkuMl();
   const [aktifSekme, setAktifSekme] = useState("akutakip");
   const [veriler, setVeriler] = useState([]);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -742,6 +746,7 @@ export default function AkuTakip({ rol, hedefSaha }) {
   });
 
   const ozet = {
+  mlYuksek: liste_ml(veriler, ml.harita),
   toplam: veriler.length,
   kritik: veriler.filter(s => s.durum === "Kritik").length,
   tekrarUyari: veriler.filter(s => s.durum === "Tekrar Uyarı").length,
@@ -766,7 +771,7 @@ export default function AkuTakip({ rol, hedefSaha }) {
       )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
         <div role="group" style={{ display: "flex", gap: 2, padding: 3, background: "#E8ECF2", borderRadius: 9, flexWrap: "wrap" }}>
-          {[["akutakip", "Akü Takip"], ["genelbackup", "Genel Saha Backup Durumları"], ["ihtiyac", "Backup İhtiyaç Analizi"]].map(([key, label]) => (
+          {[["akutakip", "Akü Takip"], ["genelbackup", "Genel Saha Backup Durumları"], ["ihtiyac", "Backup İhtiyaç Analizi"], ["ml", "ML risk tahmini"]].map(([key, label]) => (
             <button key={key} onClick={() => setAktifSekme(key)}
               style={{ height: 32, padding: "0 14px", borderRadius: 7, border: 0, cursor: "pointer", fontSize: 12.5, fontWeight: 600,
                 boxShadow: aktifSekme === key ? "0 1px 2px rgba(15,23,42,.12)" : "none",
@@ -780,7 +785,9 @@ export default function AkuTakip({ rol, hedefSaha }) {
       {hedefNot && aktifSekme === "genelbackup" && (
         <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A", borderRadius: 8, padding: "8px 12px", fontSize: 12, marginBottom: 12 }}>ℹ️ {hedefNot}</div>
       )}
-      {aktifSekme === "ihtiyac" ? (
+      {aktifSekme === "ml" ? (
+        <AkuMlRisk ml={ml} />
+      ) : aktifSekme === "ihtiyac" ? (
         <BackupIhtiyac rol={rol} />
       ) : aktifSekme === "genelbackup" ? (
         <>
@@ -803,6 +810,7 @@ export default function AkuTakip({ rol, hedefSaha }) {
             <Tile etiket="Takipteki saha" deger={liste.length} baglam={`Uyarı ${ozet.uyari} · Takip ediliyor ${ozet.takipEdiliyor}`} chip={`Kritik ${ozet.kritik}`} chipTur="bad" onClick={() => setFiltre("Kritik")} aktif={filtre === "Kritik"} />
             <Tile etiket="Aksiyon bekleyen" deger={bekleyen} baglam="Not girilmemiş kritik / tekrar uyarı sahası" chip="Öncelik" chipTur="bad" />
             <Tile etiket="Tekrar uyarı" deger={ozet.tekrarUyari} baglam="Aksiyon sonrası backup yine 1 saatin altında" chip="İzle" chipTur="warn" onClick={() => setFiltre("Tekrar Uyarı")} aktif={filtre === "Tekrar Uyarı"} />
+            <Tile etiket="ML yüksek risk" deger={ml.veri && !ml.veri.hata ? ozet.mlYuksek : "…"} baglam="Listede, sonraki kesintide < 60 dk olasılığı ≥ %70" chip="Sekmeyi aç" chipTur="info" onClick={() => setAktifSekme("ml")} />
             <Tile etiket="Kritik sahalarda backup" deger={med != null ? Math.round(med) : "—"} birim="dk" baglam="Son 3 kesinti ortalamasının medyanı" />
           </Tiles>
           <Kart baslik="Son 3 ortalama backup dağılımı" alt="Saha sayısı · dakika aralığına göre"
@@ -1053,11 +1061,11 @@ export default function AkuTakip({ rol, hedefSaha }) {
           <span style={{ fontSize: 12.5, color: "#556070" }}>{filtreliVeriler.length} saha</span>
         </div>
         <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", minWidth: 1080, borderCollapse: "collapse", fontSize: 13 }}>
+        <table style={{ width: "100%", minWidth: 1160, borderCollapse: "collapse", fontSize: 13 }}>
           <thead>
             <tr>
-              {["Saha", "İlçe · cluster", "Akü", "Son 3 backup", "Ort. (dk)", "SPOF", "Gelir", "Saha durumu", "Durum", "Son not", ""].map((h, i) => (
-                <th key={i} scope="col" style={{ textAlign: i === 4 || i === 5 ? "right" : "left", padding: "9px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase",
+              {["Saha", "İlçe · cluster", "Akü", "Son 3 backup", "Ort. (dk)", "ML risk", "SPOF", "Gelir", "Saha durumu", "Durum", "Son not", ""].map((h, i) => (
+                <th key={i} scope="col" style={{ textAlign: i >= 4 && i <= 6 ? "right" : "left", padding: "9px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase",
                   letterSpacing: ".04em", color: "#556070", background: "#F8FAFC", borderTop: "1px solid #E2E8F0", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{h}</th>
               ))}
             </tr>
@@ -1088,6 +1096,8 @@ export default function AkuTakip({ rol, hedefSaha }) {
                 </span>
               </td>
               <td style={{ ...td, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: saha.ort_backup_dk != null && saha.ort_backup_dk <= 60 ? "#B91C1C" : "#0F172A" }}>{saha.ort_backup_dk ?? "—"}</td>
+              <td style={{ ...td, textAlign: "right", fontWeight: 700, color: riskRenk(ml.harita[saha.site_id]) }} title="Random Forest: sonraki enerji kesintisinde backup < 60 dk olasılığı">
+                {ml.veri ? riskYaz(ml.harita[saha.site_id]) : "…"}</td>
               <td style={{ ...td, textAlign: "right" }}>{saha.spof ?? "-"}</td>
               <td style={{ ...td, whiteSpace: "nowrap" }}>{saha.gelir_bandi}</td>
               <td style={{ ...td, color: "#334155" }}>{saha.saha_durumu}</td>
@@ -1130,7 +1140,7 @@ export default function AkuTakip({ rol, hedefSaha }) {
               </td>
             </tr>
             {notAcik && (
-              <tr><td colSpan={11} style={{ padding: 0, borderBottom: "1px solid #EEF2F6" }}>
+              <tr><td colSpan={12} style={{ padding: 0, borderBottom: "1px solid #EEF2F6" }}>
                 <div style={{ padding: "12px 16px", borderTop: "1px solid #E2E8F0", background: "#FAFAFA" }}>
                   <textarea
                     value={notMetni}
