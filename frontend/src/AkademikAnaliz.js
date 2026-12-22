@@ -664,6 +664,24 @@ function Deneyler() {
           </div>
         </>
       )}
+      {veri.ml_pencere && (
+        <div style={KUTU}>
+          <div style={BASLIK}>Akü modeli: geçmiş penceresi karşılaştırması</div>
+          <div style={ACIKLAMA}>{veri.ml_pencere.aciklama}</div>
+          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
+            <thead><tr>{["Test başlangıcı", "Tanım", "RF F1", "RF isabet", "RF yakalama", "RF AUC", "Kural F1"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
+            <tbody>
+              {veri.ml_pencere.sonuclar.map((r, i) => (
+                <tr key={i} style={{ background: r.secilen ? "#F0F7FC" : undefined }}>
+                  <td style={TD}>{r.test}</td><td style={{ ...TD, fontWeight: r.secilen ? 700 : 400 }}>{r.tanim}{r.secilen ? " ✓" : ""}</td>
+                  <td style={TD}><SkorHucre v={r.rf_f1} /></td><td style={TD}>{f2(r.rf_isabet)}</td><td style={TD}>{f2(r.rf_yakalama)}</td>
+                  <td style={TD}>{f2(r.rf_auc)}</td><td style={TD}>{f2(r.kural_f1)}</td>
+                </tr>))}
+            </tbody>
+          </table>
+          <div style={{ ...ACIKLAMA, marginTop: 8, marginBottom: 0 }}>{veri.ml_pencere.sonuc}</div>
+        </div>
+      )}
       {!p && (
         <div style={{ ...KUTU, background: "#FFFBEB", borderColor: "#FDE68A" }}>
           <div style={BASLIK}>⏳ Performans ölçümü henüz canlı veritabanında yapılmadı</div>

@@ -21,31 +21,42 @@ test: sonrası); Precision / Recall / F1 / ROC-AUC / PR-AUC.
 """
 from __future__ import annotations
 
+import os
+
 import math
 import numpy as np
 import pandas as pd
 
 KRITIK_DK = 60
 MIN_GECMIS = 1      # örnek olabilmesi için sahanın önceki (backup'ı bilinen) enerji kesintisi sayısı
-OZELLIKLER = [
+# Backup geçmişine bakan özellikler yalnız kesitten geriye bu kadar ay içinden hesaplanır (0 = tüm geçmiş).
+# Aynı tanım hem öğrenme örneklerine hem bugünkü tahmine uygulanır (eğitim/tahmin tutarlılığı).
+PENCERE_AY = int(os.environ.get('ML_PENCERE_AY', '12'))
+TEMEL_OZELLIKLER = [
     'son3_ort_backup', 'son_backup', 'min_backup_son5', 'backup_egim',
     'enerji_90g', 'enerji_365g', 'kisa_backup_orani', 'tum_kesinti_90g',
     'gun_son_backup', 'aku_lityum', 'aku_vla', 'aku_yok', 'aku_adet',
     'ay_sin', 'ay_cos', 'gelir_log', 'spof',
 ]
+# Yakın dönem özellikleri (son 3 ayda en düşük backup, son 6 ayda kısa backup oranı) denendi:
+# iki farklı test döneminde F1'i artırmadı (12 ay pencere tek başına daha iyi), bu yüzden modele girmiyor;
+# hesaplanmaya devam eder, deney karşılaştırmasında kullanılabilir.
+YAKIN_OZELLIKLER = ['min_backup_3ay', 'kisa_orani_6ay']
+OZELLIKLER = list(TEMEL_OZELLIKLER)
 OZELLIK_ACIKLAMA = {
     'son3_ort_backup': 'Son 3 enerji kesintisinin ort. backup (dk)',
     'son_backup': 'Son enerji kesintisinin backup (dk)',
-    'min_backup_son5': 'Son 5 kesintideki en düşük backup (dk)',
+    'min_backup_son5': 'Son 12 ayın son 5 kesintisinde en düşük backup (dk)',
     'backup_egim': 'Backup eğilimi (dk/gün, son 5 kesinti)',
     'enerji_90g': 'Son 90 günde enerji kesintisi sayısı',
     'enerji_365g': 'Son 365 günde enerji kesintisi sayısı',
-    'kisa_backup_orani': 'Geçmişte backup < 60 dk oranı',
+    'kisa_backup_orani': 'Son 12 ayda backup < 60 dk oranı',
     'tum_kesinti_90g': 'Son 90 günde tüm kesinti sayısı',
     'gun_son_backup': 'Son ölçülen backup üzerinden geçen gün',
     'aku_lityum': 'Akü tipi: Lityum', 'aku_vla': 'Akü tipi: VLA', 'aku_yok': 'Akü yok',
     'aku_adet': 'Akü adedi', 'ay_sin': 'Mevsim (sin)', 'ay_cos': 'Mevsim (cos)',
     'gelir_log': 'log(gelir)', 'spof': 'SPOF',
+    'min_backup_3ay': 'Son 3 ayda en düşük backup (dk)', 'kisa_orani_6ay': 'Son 6 ayda backup < 60 dk oranı',
 }
 
 
@@ -122,12 +133,18 @@ def _egim(t, y):
     return float(np.polyfit(x, np.asarray(y, float), 1)[0])
 
 
-def ozellikler(g: pd.DataFrame, t: pd.Timestamp, ay: int) -> dict:
-    """Bir sahanın t anından ÖNCEKİ kayıtlarından özellik vektörü (g: sahanın kesintileri)."""
+def ozellikler(g: pd.DataFrame, t: pd.Timestamp, ay: int, pencere_ay: int = None) -> dict:
+    """Bir sahanın t anından ÖNCEKİ kayıtlarından özellik vektörü (g: sahanın kesintileri).
+    Backup geçmişi yalnız t'den geriye pencere_ay ay içinden alınır (0 = tüm geçmiş)."""
+    pencere_ay = PENCERE_AY if pencere_ay is None else pencere_ay
     en = g[g['enerji']]
     once_en = en[en['tarih'] < t]
     once_tum = g[g['tarih'] < t]
     olculen = once_en.dropna(subset=['backup_dk'])
+    if pencere_ay:
+        olculen = olculen[olculen['tarih'] >= t - pd.DateOffset(months=pencere_ay)]
+    b3 = olculen[olculen['tarih'] >= t - pd.DateOffset(months=3)]['backup_dk']
+    b6 = olculen[olculen['tarih'] >= t - pd.DateOffset(months=6)]['backup_dk']
     bk = olculen['backup_dk']
     son3, son5 = bk.tail(3), olculen.tail(5)
     ilk = g.iloc[-1]
@@ -149,10 +166,12 @@ def ozellikler(g: pd.DataFrame, t: pd.Timestamp, ay: int) -> dict:
         'ay_sin': math.sin(2 * math.pi * ay / 12), 'ay_cos': math.cos(2 * math.pi * ay / 12),
         'gelir_log': math.log1p(gelir) if pd.notna(gelir) else 0.0,
         'spof': float(spof) if pd.notna(spof) else 0.0,
+        'min_backup_3ay': float(b3.min()) if len(b3) else np.nan,
+        'kisa_orani_6ay': float((b6 < KRITIK_DK).mean()) if len(b6) else 0.0,
     }
 
 
-def veri_seti_olustur(df: pd.DataFrame) -> pd.DataFrame:
+def veri_seti_olustur(df: pd.DataFrame, pencere_ay: int = None) -> pd.DataFrame:
     """Her (backup'ı bilinen) enerji kesintisi için: önceki kayıtlardan özellikler + etiket."""
     d = hazirla(df)
     satirlar = []
@@ -164,7 +183,7 @@ def veri_seti_olustur(df: pd.DataFrame) -> pd.DataFrame:
         for i, (_, e) in enumerate(olaylar.iterrows()):
             if i < MIN_GECMIS:
                 continue
-            r = {'site_id': site, 'kesit': e['tarih'], **ozellikler(g, e['tarih'], e['tarih'].month)}
+            r = {'site_id': site, 'kesit': e['tarih'], **ozellikler(g, e['tarih'], e['tarih'].month, pencere_ay)}
             r['gercek_backup'] = float(e['backup_dk'])
             r['etiket'] = int(e['backup_dk'] < KRITIK_DK)
             satirlar.append(r)
@@ -179,8 +198,9 @@ def kural_tahmin(X: pd.DataFrame) -> np.ndarray:
 def _matris(X: pd.DataFrame) -> np.ndarray:
     M = X[OZELLIKLER].copy()
     # Hiç enerji kesintisi yoksa backup 'bilinmiyor' -> yüksek (güvenli) değer
-    for k in ('son3_ort_backup', 'son_backup', 'min_backup_son5'):
-        M[k] = M[k].fillna(600.0)
+    for k in ('son3_ort_backup', 'son_backup', 'min_backup_son5', 'min_backup_3ay'):
+        if k in M:
+            M[k] = M[k].fillna(600.0)
     return M.fillna(0.0).values.astype(float)
 
 
@@ -274,7 +294,7 @@ def risk_nedenleri(r) -> list:
     if mn is not None and mn < KRITIK_DK and (sb is None or mn < sb):
         n.append((2.6, '+', f'Son 5 kesintide en düşük backup {mn:.0f} dk'))
     if ko is not None and ko >= 0.3:
-        n.append((2.2, '+', f'Geçmiş kesintilerde {KRITIK_DK} dk altı oranı %{ko * 100:.0f}'))
+        n.append((2.2, '+', f'Son {PENCERE_AY or "tüm"} ay kesintilerinde {KRITIK_DK} dk altı oranı %{ko * 100:.0f}' if PENCERE_AY else f'Geçmiş kesintilerde {KRITIK_DK} dk altı oranı %{ko * 100:.0f}'))
     if eg is not None and eg <= -0.1:
         n.append((2.0, '+', f'Backup düşüyor (ayda ~{abs(eg) * 30:.0f} dk)'))
     if s3 is not None and s3 <= KRITIK_DK:
@@ -284,7 +304,7 @@ def risk_nedenleri(r) -> list:
     if eg is not None and eg >= 0.1:
         n.append((1.6, '−', f'Backup artıyor (ayda ~{eg * 30:.0f} dk)'))
     if ko is not None and ko == 0 and (sb is None or sb >= KRITIK_DK):
-        n.append((1.4, '−', f'Hiçbir kesintide {KRITIK_DK} dk altına inmemiş'))
+        n.append((1.4, '−', f'Son {PENCERE_AY} ayda hiçbir kesintide {KRITIK_DK} dk altına inmemiş' if PENCERE_AY else f'Hiçbir kesintide {KRITIK_DK} dk altına inmemiş'))
     if s3 is not None and s3 >= 2 * KRITIK_DK:
         n.append((1.3, '−', f'Son 3 ortalama {s3:.0f} dk, sınırın çok üstünde'))
     if ad is not None and ad >= 8:
