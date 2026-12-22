@@ -2230,6 +2230,25 @@ def _gun_devri_satirlarini_at(df: pd.DataFrame) -> pd.DataFrame:
     return df[~gun_devri_maskesi(df)]
 
 
+def _backup_egilimi(grup: pd.DataFrame, en_son_tarih) -> dict:
+    """Sahanın son 12 aydaki enerji kesintilerinin backup dizisi (eskiden yeniye, en fazla 10) ve eğilimi.
+    Eğilim: son 3 olayın ortalaması, öncekilerin ortalamasına göre %20+ düşük → düşüyor, %20+ yüksek → artıyor,
+    arada → stabil; 4'ten az olay → az veri. (grup: tarihe göre yeniden eskiye sıralı, gün devri satırları atılmış)"""
+    g = grup.copy()
+    g['_t'] = pd.to_datetime(g['tarih'], errors='coerce')
+    if pd.notna(en_son_tarih):
+        g = g[g['_t'] >= en_son_tarih - pd.DateOffset(months=12)]
+    g = g.head(10).iloc[::-1]
+    dizi = [{'tarih': str(r['tarih'])[:10], 'dk': _backup_dakika(r['backup'])} for _, r in g.iterrows()]
+    dk = [x['dk'] for x in dizi if x['dk'] is not None]
+    if len(dk) < 4:
+        egilim = 'az veri'
+    else:
+        son, once = sum(dk[-3:]) / 3, sum(dk[:-3]) / len(dk[:-3])
+        egilim = 'stabil' if once <= 0 else ('düşüyor' if son < once * 0.8 else 'artıyor' if son > once * 1.2 else 'stabil')
+    return {'backup_dizi': dizi, 'egilim': egilim}
+
+
 def _aku_analiz_hesapla(yil: int = None):
     """
     Akü analiz: revizenin en güncel halinden son 3 kesintinin backup süresi baz alınır.
@@ -2341,6 +2360,7 @@ def _aku_analiz_hesapla(yil: int = None):
             'son_kesintiler': kesintiler_list,
             'durum': durum,
             'son_not': son_not,
+            **_backup_egilimi(grup, en_son_tarih),
         })
 
     mevcut_site_idler = [s['site_id'] for s in sonuc if not s.get('manuel')]

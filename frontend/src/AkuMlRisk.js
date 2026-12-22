@@ -14,7 +14,8 @@ export function useAkuMl() {
     return () => { iptal = true; };
   }, []);
   const harita = useMemo(() => Object.fromEntries((v?.tum_risk || []).map((r) => [r.site_id, r.olasilik])), [v]);
-  return { veri: v, harita };
+  const nedenler = useMemo(() => Object.fromEntries((v?.tum_risk || []).map((r) => [r.site_id, r.nedenler || []])), [v]);
+  return { veri: v, harita, nedenler };
 }
 
 export const YUKSEK = 0.7;
@@ -54,13 +55,13 @@ export default function AkuMlRisk({ ml }) {
           <Seg secenekler={[["yuksek", `Yüksek (${yuksek.length})`], ["gizli", `Kuralın kaçırdığı (${gizli.length})`], ["tumu", `Tümü (${tum.length})`]]} deger={filtre} onChange={setFiltre} kucuk />
         </>}>
         <div style={{ overflowX: "auto", maxHeight: 620, overflowY: "auto" }}>
-          <table className="koru" style={{ width: "100%", minWidth: 860, borderCollapse: "collapse", fontSize: 13 }}>
+          <table className="koru" style={{ width: "100%", minWidth: 1100, borderCollapse: "collapse", fontSize: 13 }}>
             <thead style={{ position: "sticky", top: 0 }}>
               <tr>
                 <th style={th}>Saha</th><th style={th}>İl · cluster</th><th style={th}>Akü</th>
                 <th style={{ ...th, width: "26%" }}>ML risk</th>
                 <th style={{ ...th, textAlign: "right" }}>Son 3 ort. (dk)</th><th style={{ ...th, textAlign: "right" }}>Son backup (dk)</th>
-                <th style={th}>Eğilim</th><th style={th}>Kural</th>
+                <th style={th}>Eğilim</th><th style={th}>Kural</th><th style={{ ...th, width: "24%" }}>Başlıca etkenler</th>
               </tr>
             </thead>
             <tbody>
@@ -79,11 +80,14 @@ export default function AkuMlRisk({ ml }) {
                   </td>
                   <td style={{ ...td, textAlign: "right", fontWeight: 600 }}>{r.son3_ort_backup ?? "—"}</td>
                   <td style={{ ...td, textAlign: "right" }}>{r.son_backup ?? "—"}</td>
-                  <td style={{ ...td, color: r.backup_egim < 0 ? RENK.bad : RENK.ok, fontWeight: 600 }}>{r.backup_egim < 0 ? "↓ düşüyor" : r.backup_egim > 0 ? "↑ artıyor" : "→ sabit"}</td>
+                  <td style={{ ...td, color: r.backup_egim <= -0.1 ? RENK.bad : r.backup_egim >= 0.1 ? RENK.ok : "#475569", fontWeight: 600 }}
+                    title={`Son 5 kesintide backup eğimi: ayda ${(r.backup_egim * 30).toFixed(0)} dk`}>{r.backup_egim <= -0.1 ? "↓ düşüyor" : r.backup_egim >= 0.1 ? "↑ artıyor" : "→ stabil"}</td>
                   <td style={td}>{r.kural_kritik ? <Chip tur="bad">Kritik</Chip> : <Chip tur="mut">Normal</Chip>}</td>
+                  <td style={{ ...td, fontSize: 12, lineHeight: 1.45 }}>{(r.nedenler || []).map((n, i) => (
+                    <div key={i} style={{ color: n.startsWith("+") ? RENK.bad : RENK.ok }}>{n}</div>))}</td>
                 </tr>
               ))}
-              {!liste.length && <tr><td colSpan={8} style={{ ...td, textAlign: "center", color: "#94A3B8", padding: 28 }}>Bu filtrede saha yok</td></tr>}
+              {!liste.length && <tr><td colSpan={9} style={{ ...td, textAlign: "center", color: "#94A3B8", padding: 28 }}>Bu filtrede saha yok</td></tr>}
             </tbody>
           </table>
         </div>

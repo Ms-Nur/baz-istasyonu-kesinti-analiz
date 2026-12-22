@@ -588,6 +588,7 @@ const liste_ml = (veriler, harita) => veriler.filter((v) => !v.manuel && (harita
 
 export default function AkuTakip({ rol, hedefSaha }) {
   const ml = useAkuMl();
+  const [egilimAcik, setEgilimAcik] = useState(null);
   const [aktifSekme, setAktifSekme] = useState("akutakip");
   const [veriler, setVeriler] = useState([]);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -1064,11 +1065,11 @@ export default function AkuTakip({ rol, hedefSaha }) {
           <span style={{ fontSize: 12.5, color: "#556070" }}>{filtreliVeriler.length} saha</span>
         </div>
         <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", minWidth: 1160, borderCollapse: "collapse", fontSize: 13 }}>
+        <table style={{ width: "100%", minWidth: 1240, borderCollapse: "collapse", fontSize: 13 }}>
           <thead>
             <tr>
-              {["Saha", "İlçe · cluster", "Akü", "Son 3 backup", "Ort. (dk)", "ML risk", "SPOF", "Gelir", "Saha durumu", "Durum", "Son not", ""].map((h, i) => (
-                <th key={i} scope="col" style={{ textAlign: i >= 4 && i <= 6 ? "right" : "left", padding: "9px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase",
+              {["Saha", "İlçe · cluster", "Akü", "Son 3 backup", "Ort. (dk)", "Eğilim", "ML risk", "SPOF", "Gelir", "Saha durumu", "Durum", "Son not", ""].map((h, i) => (
+                <th key={i} scope="col" style={{ textAlign: i === 4 || i === 6 || i === 7 ? "right" : "left", padding: "9px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase",
                   letterSpacing: ".04em", color: "#556070", background: "#F8FAFC", borderTop: "1px solid #E2E8F0", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{h}</th>
               ))}
             </tr>
@@ -1099,7 +1100,11 @@ export default function AkuTakip({ rol, hedefSaha }) {
                 </span>
               </td>
               <td style={{ ...td, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: saha.ort_backup_dk != null && saha.ort_backup_dk <= 60 ? "#B91C1C" : "#0F172A" }}>{saha.ort_backup_dk ?? "—"}</td>
-              <td style={{ ...td, textAlign: "right", fontWeight: 700, color: riskRenk(ml.harita[saha.site_id]) }} title="Random Forest: sonraki enerji kesintisinde backup < 60 dk olasılığı">
+              <td style={{ ...td, position: "relative" }}>
+                <EgilimHucre saha={saha} acik={egilimAcik === saha.site_id} onToggle={() => setEgilimAcik(egilimAcik === saha.site_id ? null : saha.site_id)} />
+              </td>
+              <td style={{ ...td, textAlign: "right", fontWeight: 700, color: riskRenk(ml.harita[saha.site_id]), cursor: "help" }}
+                title={ml.veri ? `Sonraki enerji kesintisinde backup < 60 dk olasılığı (Random Forest)\n${(ml.nedenler[saha.site_id] || []).join("\n") || "Belirgin bir etken yok"}` : "Model hesaplanıyor"}>
                 {ml.veri ? riskYaz(ml.harita[saha.site_id]) : "…"}</td>
               <td style={{ ...td, textAlign: "right" }}>{saha.spof ?? "-"}</td>
               <td style={{ ...td, whiteSpace: "nowrap" }}>{saha.gelir_bandi}</td>
@@ -1143,7 +1148,7 @@ export default function AkuTakip({ rol, hedefSaha }) {
               </td>
             </tr>
             {notAcik && (
-              <tr><td colSpan={12} style={{ padding: 0, borderBottom: "1px solid #EEF2F6" }}>
+              <tr><td colSpan={13} style={{ padding: 0, borderBottom: "1px solid #EEF2F6" }}>
                 <div style={{ padding: "12px 16px", borderTop: "1px solid #E2E8F0", background: "#FAFAFA" }}>
                   <textarea
                     value={notMetni}
@@ -1264,5 +1269,32 @@ function JenPasta({ satirlar }) {
         </div>
       )}
     </div>
+  );
+}
+
+// Eğilim: son 12 ayın enerji kesintisi backup dizisi (eskiden yeniye); tıklayınca dizi açılır
+const EGILIM_STIL = { "düşüyor": ["#FDECEC", "#B91C1C", "↓"], "artıyor": ["#E6F4F1", "#0F766E", "↑"], "stabil": ["#EEF2F6", "#475569", "→"], "az veri": ["#F8FAFC", "#94A3B8", "·"] };
+function EgilimHucre({ saha, acik, onToggle }) {
+  const e = saha.egilim || "az veri";
+  const [bg, fg, ok] = EGILIM_STIL[e] || EGILIM_STIL["az veri"];
+  const dk = (m) => (m == null ? "—" : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`);
+  const dizi = saha.backup_dizi || [];
+  return (
+    <>
+      <button type="button" onClick={onToggle} aria-expanded={acik} title={dizi.map(x => dk(x.dk)).join(" → ")}
+        style={{ display: "inline-flex", alignItems: "center", gap: 4, height: 24, padding: "0 9px", borderRadius: 999, border: 0, background: bg, color: fg, fontSize: 11.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+        {ok} {e}
+      </button>
+      {acik && (
+        <div role="dialog" style={{ position: "absolute", zIndex: 20, top: "100%", left: 0, marginTop: 4, background: "#0F172A", color: "#fff", borderRadius: 8, padding: "10px 12px", boxShadow: "0 8px 24px rgba(15,23,42,.3)", minWidth: 260 }}>
+          <div style={{ fontSize: 11, color: "#94A3B8", marginBottom: 6 }}>Son 12 ay · enerji kesintisi backup (eskiden yeniye)</div>
+          <div style={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", lineHeight: 1.5 }}>
+            {dizi.map((x, i) => (
+              <span key={i} title={x.tarih} style={{ color: x.dk != null && x.dk < 60 ? "#FCA5A5" : "#fff" }}>{i > 0 ? <span style={{ color: "#64748B" }}> → </span> : ""}{dk(x.dk)}</span>))}
+          </div>
+          <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 6 }}>{dizi.length ? `${dizi[0].tarih.slice(8, 10)}.${dizi[0].tarih.slice(5, 7)}.${dizi[0].tarih.slice(0, 4)} – ${dizi[dizi.length - 1].tarih.slice(8, 10)}.${dizi[dizi.length - 1].tarih.slice(5, 7)}.${dizi[dizi.length - 1].tarih.slice(0, 4)}` : ""} · son 3 ortalaması öncekilere göre %20+ değişirse düşüyor / artıyor</div>
+        </div>
+      )}
+    </>
   );
 }

@@ -258,6 +258,41 @@ def degerlendir(veri: pd.DataFrame, test_baslangic, seed=42) -> dict:
     return sonuc
 
 
+def risk_nedenleri(r) -> list:
+    """Bir sahanın ML riskini en çok etkileyen özelliklerin okunur özeti (en fazla 3). Modelin en önemli
+    özellikleri (son 3 ort., son backup, son 5'te en düşük, kısa backup oranı, eğilim, akü) eşiklere göre
+    yorumlanır; '+' riski artıran, '−' azaltan etken."""
+    def v(k):
+        x = r.get(k)
+        return None if x is None or (isinstance(x, float) and np.isnan(x)) else float(x)
+    n = []
+    sb, mn, s3, ko, eg, ad = v('son_backup'), v('min_backup_son5'), v('son3_ort_backup'), v('kisa_backup_orani'), v('backup_egim'), v('aku_adet')
+    if sb is not None and sb < KRITIK_DK:
+        n.append((3, '+', f'Son kesintide backup {sb:.0f} dk ({KRITIK_DK} dk altı)'))
+    elif sb is not None and sb < KRITIK_DK + 15:
+        n.append((2.5, '+', f'Son kesintide backup {sb:.0f} dk, sınıra çok yakın'))
+    if mn is not None and mn < KRITIK_DK and (sb is None or mn < sb):
+        n.append((2.6, '+', f'Son 5 kesintide en düşük backup {mn:.0f} dk'))
+    if ko is not None and ko >= 0.3:
+        n.append((2.2, '+', f'Geçmiş kesintilerde {KRITIK_DK} dk altı oranı %{ko * 100:.0f}'))
+    if eg is not None and eg <= -0.1:
+        n.append((2.0, '+', f'Backup düşüyor (ayda ~{abs(eg) * 30:.0f} dk)'))
+    if s3 is not None and s3 <= KRITIK_DK:
+        n.append((1.8, '+', f'Son 3 ortalama {s3:.0f} dk'))
+    if r.get('aku_yok'):
+        n.append((1.5, '+', 'Akü bilgisi yok'))
+    if eg is not None and eg >= 0.1:
+        n.append((1.6, '−', f'Backup artıyor (ayda ~{eg * 30:.0f} dk)'))
+    if ko is not None and ko == 0 and (sb is None or sb >= KRITIK_DK):
+        n.append((1.4, '−', f'Hiçbir kesintide {KRITIK_DK} dk altına inmemiş'))
+    if s3 is not None and s3 >= 2 * KRITIK_DK:
+        n.append((1.3, '−', f'Son 3 ortalama {s3:.0f} dk, sınırın çok üstünde'))
+    if ad is not None and ad >= 8:
+        n.append((1.0, '−', f'{ad:.0f} adet akü'))
+    n.sort(key=lambda x: -x[0])
+    return [f'{isaret} {metin}' for _, isaret, metin in n[:3]]
+
+
 def guncel_risk(df: pd.DataFrame, veri: pd.DataFrame, seed=42, ilk_n=20) -> list:
     """Tüm veriyle eğitilen RF ile: sahada bugün enerji kesilirse backup < 60 dk olma olasılığı."""
     if veri.empty or veri['etiket'].nunique() < 2:
@@ -289,6 +324,9 @@ def guncel_risk(df: pd.DataFrame, veri: pd.DataFrame, seed=42, ilk_n=20) -> list
             'son3_ort_backup': None if pd.isna(r['son3_ort_backup']) else round(float(r['son3_ort_backup']), 1),
             'son_backup': None if pd.isna(r['son_backup']) else round(float(r['son_backup']), 1),
             'backup_egim': round(float(r['backup_egim']), 3),
+            'min_backup_son5': None if pd.isna(r['min_backup_son5']) else round(float(r['min_backup_son5']), 1),
+            'kisa_backup_orani': None if pd.isna(r['kisa_backup_orani']) else round(float(r['kisa_backup_orani']), 3),
+            'nedenler': risk_nedenleri(r),
         })
     return out
 
