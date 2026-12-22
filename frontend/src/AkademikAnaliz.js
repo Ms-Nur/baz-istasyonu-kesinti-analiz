@@ -583,9 +583,36 @@ function Oncelik({ hedefSaha }) {
 // ---------------------------------------------------------------- 4) Deneyler
 function Deneyler() {
   const [veri, setVeri] = useState(null);
-  useEffect(() => { authFetch(`${API}/analitik/deneyler`).then((r) => r.json()).then(setVeri).catch(() => setVeri({ hata: "Sunucuya bağlanılamadı" })); }, []);
+  const [yenile, setYenile] = useState(0);
+  useEffect(() => { authFetch(`${API}/analitik/deneyler`).then((r) => r.json()).then(setVeri).catch(() => setVeri({ hata: "Sunucuya bağlanılamadı" })); }, [yenile]);
+  // gürültü testi arka planda çalışıyorsa 15 sn'de bir durumu yokla; bitince sonuçlar kendiliğinden yenilenir
+  const calisiyor = !!veri?.durum?.gurultu?.calisiyor;
+  useEffect(() => {
+    if (!calisiyor) return undefined;
+    const t = setTimeout(() => setYenile((x) => x + 1), 15000);
+    return () => clearTimeout(t);
+  }, [calisiyor, veri]);
+  const admin = (() => { try { return JSON.parse(localStorage.getItem("kullanici") || "{}").rol === "admin"; } catch (e) { return false; } })();
   if (!veri) return <Yukleniyor />;
-  if (veri.hata) return <Hata veri={veri} />;
+  if (veri.hata && !veri.durum) return <Hata veri={veri} />;
+  const dg = veri.durum?.gurultu;
+  const durumBandi = dg && (
+    <div style={{ ...KUTU, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap",
+      background: dg.calisiyor ? "#EFF6FF" : dg.guncel ? "#F0FDF4" : "#FFFBEB", borderColor: dg.calisiyor ? "#BFDBFE" : dg.guncel ? "#BBF7D0" : "#FDE68A" }}>
+      <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+        {dg.calisiyor
+          ? <><b>Gürültü testi güncel veriyle yeniden çalışıyor</b> · %{Math.round((dg.ilerleme || 0) * 100)} · başladı {dg.basladi}. Bitince sonuçlar burada kendiliğinden yenilenir (birkaç dakika sürer).</>
+          : dg.guncel
+            ? <><b>Gürültü testi güncel</b> · son çalışma {veri.gurultu?.olusturma || "—"} · kesinti verisi değişince kendiliğinden yeniden çalışır.</>
+            : <><b>Kesinti verisi değişti</b>, gürültü testi sırada.{dg.hata ? ` Son deneme hata verdi: ${dg.hata}` : ""}</>}
+        <div style={{ color: "#64748B", fontSize: 12 }}>Performans ölçümü (yükleme süreleri) makineye ve ağa bağlı olduğu için veriyle değişmez; Cloud Shell'den elle çalıştırılır.</div>
+      </div>
+      {admin && !dg.calisiyor && (
+        <button type="button" onClick={async () => { await authFetch(`${API}/analitik/deneyler/yenile`, { method: "POST" }); setYenile((x) => x + 1); }}
+          style={{ height: 34, padding: "0 14px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>Şimdi yeniden çalıştır</button>
+      )}
+    </div>
+  );
   const g = veri.gurultu, p = veri.performans_gercek;
   const gs = g?.sonuclar || [];
   const ilk = gs[0] || {}, son = gs[gs.length - 1] || {};
@@ -595,6 +622,7 @@ function Deneyler() {
   const algIlk = p?.algoritmalar?.[0], algSon = p?.algoritmalar?.[p.algoritmalar.length - 1];
   return (
     <>
+      {durumBandi}
       {g && (
         <>
           <Ozet baslik="Gürültü testi: veri hatalı olursa sistem ne kadar dayanır?" maddeler={[

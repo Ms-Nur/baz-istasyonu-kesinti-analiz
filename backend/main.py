@@ -4934,6 +4934,49 @@ def analitik_saha_oncelik_detay(site_id: str, yil: Optional[int] = None, agirlik
         return {"hata": str(e), "detay": traceback.format_exc()}
 
 
+# Gürültü deneyi veriye bağlı: kesinti verisi değişince (imza farklı) arka planda kendiliğinden yeniden çalışır.
+# Performans ölçümü (yükleme süreleri) makineye/ağa bağlı olduğu için Cloud Shell'den elle çalıştırılır.
+import threading as _threading
+_DENEY_IS = {"calisiyor": False, "ilerleme": 0.0, "basladi": None, "hata": None, "imza": None}
+_DENEY_KILIT = _threading.Lock()
+
+
+def _deney_kaydet(anahtar: str, veri: dict):
+    import json as _json
+    conn = baglanti_olustur(); c = conn.cursor()
+    c.execute("""INSERT INTO deney_sonuclari (anahtar, veri, guncelleme) VALUES (?, ?, ?)
+                 ON CONFLICT (anahtar) DO UPDATE SET veri = EXCLUDED.veri, guncelleme = EXCLUDED.guncelleme""",
+              (anahtar, _json.dumps(veri, ensure_ascii=False), datetime.now().strftime('%Y-%m-%d %H:%M')))
+    conn.commit(); conn.close()
+
+
+def _gurultu_arka_plan(imza: str):
+    try:
+        from deneyler import gurultu_testi
+        conn = baglanti_olustur()
+        df = df_oku("SELECT * FROM kesintiler", conn)
+        conn.close()
+        veri = gurultu_testi.hesapla(df, ilerleme=lambda x: _DENEY_IS.update(ilerleme=round(x, 2)))
+        veri["imza"] = imza
+        veri["olusturma"] = datetime.now().strftime('%Y-%m-%d %H:%M')
+        _deney_kaydet("gurultu", veri)
+        _DENEY_IS.update(hata=None)
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        _DENEY_IS.update(hata=str(e))
+    finally:
+        _DENEY_IS.update(calisiyor=False)
+
+
+def _gurultu_baslat(imza: str) -> bool:
+    with _DENEY_KILIT:
+        if _DENEY_IS["calisiyor"]:
+            return False
+        _DENEY_IS.update(calisiyor=True, ilerleme=0.0, basladi=datetime.now().strftime('%Y-%m-%d %H:%M'), imza=imza)
+    _threading.Thread(target=_gurultu_arka_plan, args=(imza,), daemon=True).start()
+    return True
+
+
 @app.get("/analitik/deneyler")
 def analitik_deneyler(token_data = Depends(rol_kontrol("goruntuleyen"))):
     import json as _json
@@ -4942,7 +4985,7 @@ def analitik_deneyler(token_data = Depends(rol_kontrol("goruntuleyen"))):
     if os.path.exists(yol):
         with open(yol, encoding="utf-8") as f:
             sonuc = _json.load(f)
-    # Cloud Shell'den canlı veritabanında çalıştırılan deneylerin sonuçları (varsa) dosyadakilerin önüne geçer
+    # Cloud Shell'den canlı veritabanında çalıştırılan / sunucuda otomatik güncellenen sonuçlar dosyadakilerin önüne geçer
     try:
         conn = baglanti_olustur()
         c = conn.cursor()
@@ -4954,7 +4997,24 @@ def analitik_deneyler(token_data = Depends(rol_kontrol("goruntuleyen"))):
         conn.close()
     except Exception as e:
         print("deney_sonuclari okunamadi:", e)
-    return sonuc or {"hata": "Deney sonuçları henüz üretilmedi"}
+    # Gürültü testi güncel mi? Değilse (veri değişti / ilk kez) arka planda kendiliğinden yeniden çalıştırılır.
+    try:
+        imza = _veri_imzasi("kesintiler")
+        guncel = (sonuc.get("gurultu") or {}).get("imza") == imza
+        if not guncel and not _DENEY_IS["calisiyor"]:
+            _gurultu_baslat(imza)
+        sonuc["durum"] = {"gurultu": {"guncel": guncel, "calisiyor": _DENEY_IS["calisiyor"], "ilerleme": _DENEY_IS["ilerleme"],
+                                      "basladi": _DENEY_IS["basladi"], "hata": _DENEY_IS["hata"]}}
+    except Exception as e:
+        print("deney durumu:", e)
+    return sonuc if any(k != "durum" for k in sonuc) else {"hata": "Deney sonuçları henüz üretilmedi", **sonuc}
+
+
+@app.post("/analitik/deneyler/yenile")
+def analitik_deneyler_yenile(token_data = Depends(rol_kontrol("admin"))):
+    """Gürültü deneyini veri değişmemiş olsa da yeniden çalıştırır (arka planda)."""
+    basladi = _gurultu_baslat(_veri_imzasi("kesintiler"))
+    return {"basarili": True, "basladi": basladi, "calisiyor": _DENEY_IS["calisiyor"]}
 
 
 # ============================================================================
@@ -5203,6 +5263,24 @@ def aku_backup_ihtiyac(il: str = None, token_data=Depends(rol_kontrol("goruntule
         if yuk.empty:
             return {"hata": "Saha yük dosyası henüz yüklenmedi."}
         return _ek.backup_ihtiyac(_ek_kesinti_oku(tum_yillar=True), yuk, il or None)
+    except Exception as e:
+        import traceback
+        return {"hata": str(e), "detay": traceback.format_exc()}
+
+
+@app.get("/aku/ihtiyac-geri-test")
+def aku_ihtiyac_geri_test(token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Backup ihtiyaç yöntem doğrulaması: önceki yöntem (medyan + 30 dk, tüm geçmiş) ile yeni yöntem
+    (son 12 ay ağırlıklı P85/P90, gün devri tek olay) geçmiş kesim tarihlerinde karşılaştırılır."""
+    try:
+        def hesapla():
+            conn = baglanti_olustur()
+            yuk = df_oku("SELECT site_id, sehir, yuk_akim, model, aku_kapasite FROM saha_yuk", conn)
+            conn.close()
+            return _ek.ihtiyac_geri_test(_ek_kesinti_oku(tum_yillar=True), yuk)
+        conn = baglanti_olustur(); c = conn.cursor()
+        c.execute("SELECT COUNT(*) AS n, MAX(guncelleme_tarihi) AS t FROM saha_yuk"); y = c.fetchone(); conn.close()
+        return _onbellekli(("ihtiyac_geri_test", _veri_imzasi("kesintiler"), f"{y['n']}|{y['t']}"), hesapla)
     except Exception as e:
         import traceback
         return {"hata": str(e), "detay": traceback.format_exc()}

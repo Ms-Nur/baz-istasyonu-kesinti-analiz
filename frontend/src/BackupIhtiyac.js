@@ -95,6 +95,53 @@ function Egri({ egri }) {
   );
 }
 
+// Yöntem doğrulaması: geçmiş bir tarihte "o güne kadarki veriyle" ihtiyaç hesaplanır, sonraki 6 ayın gerçek olaylarıyla
+// karşılaştırılır. Önceki yöntem (medyan + 30 dk) ile yeni yöntem (son 12 ay ağırlıklı P85/P90) yan yana.
+function GeriTest() {
+  const [v, setV] = useState(null);
+  useEffect(() => { authFetch("/aku/ihtiyac-geri-test").then(r => r.json()).then(setV).catch(() => setV({ hata: "Sunucuya bağlanılamadı" })); }, []);
+  if (!v) return <section style={kart}><h2 style={baslik}>Yöntem doğrulaması (geri test)</h2><p style={alt}>Hesaplanıyor…</p></section>;
+  if (v.hata) return <section style={kart}><h2 style={baslik}>Yöntem doğrulaması (geri test)</h2><p style={{ ...alt, color: "#B91C1C" }}>{v.hata}</p></section>;
+  const p = v.parametre || {};
+  const tr = (t) => (t ? `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}` : "—");
+  const yz = (x) => (x == null ? "—" : `%${String(x).replace(".", ",")}`);
+  const sat = [
+    ["Kapsama (aynı sahalar)", yz(v.ortak_kapsama?.eski), yz(v.ortak_kapsama?.yeni), `Sonraki 6 ayın olaylarında şebeke dönüşü ≤ tahmin edilen ihtiyaç oranı (${sayi(v.ortak_olay)} olay). Yeni yöntemin hedefi %${p.hedef_normal}–${p.hedef_kritik}.`],
+    ["Kapsama (her yöntemin kendi sahaları)", yz(v.eski?.kapsama), yz(v.yeni?.kapsama), `Eski: ${sayi(v.eski?.olay)} olay · Yeni: ${sayi(v.yeni?.olay)} olay (yeni yöntem az veri / eski sahaları hesaba katmaz)`],
+    ["Karar isabeti", yz(v.eski?.isabet), yz(v.yeni?.isabet), "“Kapasite yetersiz” denen sahaların sonraki 6 ayda gerçekten teorik dayanımı aşan kesinti yaşama oranı"],
+    ["Yakalama", yz(v.eski?.yakalama), yz(v.yeni?.yakalama), "Sonraki 6 ayda teorik dayanımı aşan kesinti yaşayan sahaların önceden “yetersiz” denme oranı"],
+    ["F1", v.eski?.f1 != null ? String(v.eski.f1).replace(".", ",") : "—", v.yeni?.f1 != null ? String(v.yeni.f1).replace(".", ",") : "—", "İsabet ve yakalamanın dengesi (1 en iyi)"],
+    ["Medyan ihtiyaç", `${sayi(v.eski?.ort_ihtiyac)} dk`, `${sayi(v.yeni?.ort_ihtiyac)} dk`, "Tahminin büyüklüğü; kapsamayı artırmanın bedeli"],
+  ];
+  return (
+    <section style={kart}>
+      <div><h2 style={baslik}>Yöntem doğrulaması (geri test)</h2>
+        <p style={alt}>Geçmişte {(p.kesimler_ay || []).join(", ")} ay önceki tarihlerde, o güne kadarki veriyle ihtiyaç hesaplandı; sonraki {p.test_ay} ayın gerçek olaylarıyla karşılaştırıldı. Gerçek olaylarda gün devreden kesinti tek olay sayıldı.</p></div>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: 760 }}>
+          <thead><tr>
+            <th style={th}>Ölçüt</th><th style={{ ...th, textAlign: "right" }}>Önceki yöntem<br /><span style={{ textTransform: "none", fontWeight: 400 }}>medyan + 30 dk · tüm geçmiş</span></th>
+            <th style={{ ...th, textAlign: "right" }}>Yeni yöntem<br /><span style={{ textTransform: "none", fontWeight: 400 }}>son {p.pencere_ay} ay ağırlıklı P{p.hedef_normal}/P{p.hedef_kritik}</span></th><th style={th}>Ne demek</th>
+          </tr></thead>
+          <tbody>{sat.map(([a, e, y, d]) => (
+            <tr key={a}><td style={{ ...td, fontWeight: 600 }}>{a}</td><td style={{ ...td, ...n }}>{e}</td><td style={{ ...td, ...n, fontWeight: 700, color: "#0369A1" }}>{y}</td><td style={{ ...td, color: "#334155" }}>{d}</td></tr>))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: 620 }}>
+          <thead><tr>{["Kesim tarihi", "Test dönemi", "Önceki: saha · olay · kapsama", "Yeni: saha · olay · kapsama"].map(b => <th key={b} style={th}>{b}</th>)}</tr></thead>
+          <tbody>{(v.donemler || []).map(d => (
+            <tr key={d.kesim}><td style={td}>{tr(d.kesim)}</td><td style={td}>{tr(d.kesim)} – {tr(d.test_bitis)}</td>
+              <td style={td}>{sayi(d.eski?.saha)} · {sayi(d.eski?.olay)} · {yz(d.eski?.kapsama)}</td>
+              <td style={td}>{sayi(d.yeni?.saha)} · {sayi(d.yeni?.olay)} · {yz(d.yeni?.kapsama)}</td></tr>))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export default function BackupIhtiyac({ rol }) {
   const [durum, setDurum] = useState(null);
   const [veri, setVeri] = useState(null);
@@ -269,6 +316,7 @@ export default function BackupIhtiyac({ rol }) {
               <p style={alt}>Ör. 4 × 100 Ah lityum modül, 40 A yükte yaklaşık +8 saat sağlar (0,8 kullanılabilir kapasiteyle).</p>
             </section>
           </div>
+          <GeriTest />
         </>
       )}
     </div>

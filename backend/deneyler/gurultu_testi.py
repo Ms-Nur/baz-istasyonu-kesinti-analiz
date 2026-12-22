@@ -74,20 +74,19 @@ def bozuk_ozellikler(temiz: pd.DataFrame, bozuk_df: pd.DataFrame) -> pd.DataFram
     return pd.DataFrame(satirlar)
 
 
-def main():
-    conn = baglanti()
-    df = kesintiler(conn)
-    conn.close()
+def hesapla(df: pd.DataFrame, tekrar: int = TEKRAR, ilerleme=None) -> dict:
+    """Gürültü deneyini verilen kesinti tablosu üzerinde çalıştırır ve sonuç sözlüğünü döner
+    (komut satırı ve sunucudaki otomatik güncelleme aynı fonksiyonu kullanır)."""
     t0 = time.time()
     temiz = aku_ml.veri_seti_olustur(df)
     test_bas = pd.Timestamp(f"{pd.to_datetime(df['tarih']).max().year}-01-01")
     satirlar = []
-    for p in ORANLAR:
+    for i, p in enumerate(ORANLAR):
         f1 = {'kural': [], 'rf': [], 'lr': []}
-        for tekrar in range(TEKRAR):
-            rng = np.random.default_rng(1000 + tekrar)
+        for t in range(tekrar):
+            rng = np.random.default_rng(1000 + t)
             veri = bozuk_ozellikler(temiz, bozuk_kopya(df, p, rng)) if p > 0 else temiz
-            s = aku_ml.degerlendir(veri, test_bas, seed=tekrar)['yontemler']
+            s = aku_ml.degerlendir(veri, test_bas, seed=t)['yontemler']
             f1['kural'].append(s['Kural tabanlı (son 3 ort. ≤ 60 dk)']['f1'])
             f1['rf'].append(s['Random Forest']['f1'])
             f1['lr'].append(s['Lojistik Regresyon']['f1'])
@@ -96,12 +95,22 @@ def main():
             satir[f'{k}_f1'] = round(float(np.mean(v)), 3)
             satir[f'{k}_std'] = round(float(np.std(v)), 3)
         satirlar.append(satir)
-        print(satir, f'({time.time() - t0:.0f} sn)')
-    sonuc_yaz('gurultu', {
+        print(satir, f'({time.time() - t0:.0f} sn)', flush=True)
+        if ilerleme:
+            ilerleme((i + 1) / len(ORANLAR))
+    return {
         'aciklama': 'Geçmiş enerji kesintisi kayıtlarının p oranı bozulduğunda "sonraki kesintide backup < 60 dk" '
                     'tahmininin test F1 skoru (örnek ve etiketler temiz veriden). Hata türleri: ' + ', '.join(HATA_TURLERI) + '.',
-        'tekrar': TEKRAR, 'test_baslangic': str(test_bas.date()), 'sonuclar': satirlar,
-    })
+        'tekrar': tekrar, 'test_baslangic': str(test_bas.date()), 'sonuclar': satirlar,
+        'sure_sn': round(time.time() - t0),
+    }
+
+
+def main():
+    conn = baglanti()
+    df = kesintiler(conn)
+    conn.close()
+    sonuc_yaz('gurultu', hesapla(df))
 
 
 if __name__ == '__main__':

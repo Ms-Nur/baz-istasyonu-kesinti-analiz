@@ -1,73 +1,73 @@
 {
  "gurultu": {
-  "aciklama": "Geçmiş enerji kesintisi kayıtlarının p oranı bozulduğunda \"sonraki kesintide backup ≤ 60 dk\" tahmininin test F1 skoru (örnek ve etiketler temiz veriden). Hata türleri: eksik_mains, saat_kaymasi, yanlis_kok_sebep, anlik_alarm.",
+  "aciklama": "Geçmiş enerji kesintisi kayıtlarının p oranı bozulduğunda \"sonraki kesintide backup < 60 dk\" tahmininin test F1 skoru (örnek ve etiketler temiz veriden). Hata türleri: eksik_mains, saat_kaymasi, yanlis_kok_sebep, anlik_alarm.",
   "tekrar": 5,
   "test_baslangic": "2026-01-01",
   "sonuclar": [
    {
     "hata_orani": 0.0,
-    "kural_f1": 0.762,
+    "kural_f1": 0.738,
     "kural_std": 0.0,
-    "rf_f1": 0.809,
-    "rf_std": 0.005,
-    "lr_f1": 0.801,
+    "rf_f1": 0.792,
+    "rf_std": 0.009,
+    "lr_f1": 0.787,
     "lr_std": 0.0
    },
    {
     "hata_orani": 0.05,
-    "kural_f1": 0.757,
-    "kural_std": 0.007,
-    "rf_f1": 0.806,
-    "rf_std": 0.012,
-    "lr_f1": 0.771,
-    "lr_std": 0.025
+    "kural_f1": 0.739,
+    "kural_std": 0.006,
+    "rf_f1": 0.786,
+    "rf_std": 0.002,
+    "lr_f1": 0.754,
+    "lr_std": 0.018
    },
    {
     "hata_orani": 0.1,
-    "kural_f1": 0.752,
-    "kural_std": 0.018,
-    "rf_f1": 0.801,
-    "rf_std": 0.012,
-    "lr_f1": 0.742,
-    "lr_std": 0.019
+    "kural_f1": 0.723,
+    "kural_std": 0.013,
+    "rf_f1": 0.78,
+    "rf_std": 0.005,
+    "lr_f1": 0.746,
+    "lr_std": 0.021
    },
    {
     "hata_orani": 0.15,
-    "kural_f1": 0.748,
-    "kural_std": 0.01,
-    "rf_f1": 0.799,
-    "rf_std": 0.002,
-    "lr_f1": 0.732,
-    "lr_std": 0.012
+    "kural_f1": 0.73,
+    "kural_std": 0.012,
+    "rf_f1": 0.784,
+    "rf_std": 0.009,
+    "lr_f1": 0.738,
+    "lr_std": 0.021
    },
    {
     "hata_orani": 0.2,
-    "kural_f1": 0.738,
-    "kural_std": 0.009,
-    "rf_f1": 0.792,
-    "rf_std": 0.007,
-    "lr_f1": 0.725,
-    "lr_std": 0.022
-   },
-   {
-    "hata_orani": 0.25,
-    "kural_f1": 0.736,
-    "kural_std": 0.011,
-    "rf_f1": 0.779,
-    "rf_std": 0.004,
-    "lr_f1": 0.721,
+    "kural_f1": 0.723,
+    "kural_std": 0.007,
+    "rf_f1": 0.772,
+    "rf_std": 0.023,
+    "lr_f1": 0.71,
     "lr_std": 0.012
    },
    {
+    "hata_orani": 0.25,
+    "kural_f1": 0.717,
+    "kural_std": 0.012,
+    "rf_f1": 0.763,
+    "rf_std": 0.011,
+    "lr_f1": 0.701,
+    "lr_std": 0.013
+   },
+   {
     "hata_orani": 0.3,
-    "kural_f1": 0.733,
-    "kural_std": 0.005,
-    "rf_f1": 0.777,
-    "rf_std": 0.007,
-    "lr_f1": 0.705,
+    "kural_f1": 0.712,
+    "kural_std": 0.02,
+    "rf_f1": 0.763,
+    "rf_std": 0.008,
+    "lr_f1": 0.696,
     "lr_std": 0.008
    }
   ],
-  "olusturma": "2026-12-13 22:24"
+  "olusturma": "2026-12-22 21:11"
  }
 }

@@ -461,6 +461,10 @@ def tablo_olustur():
     """)
     # not kutusunun kullanıcı tarafından ayarlanan genişliği (px); yoksa varsayılan
     cursor.execute("ALTER TABLE kpi_not_konum ADD COLUMN IF NOT EXISTS genislik REAL")
+    # Akademik Analiz › Deney sonuçları (gürültü testi otomatik güncellenir; performans ölçümü Cloud Shell'den)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS deney_sonuclari (anahtar TEXT PRIMARY KEY, veri TEXT, guncelleme TEXT)
+    """)
     # Admin › İşlem geçmişi: kim, neyi, ne zaman yaptı (POST/PUT/DELETE istekleri)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS islem_log (

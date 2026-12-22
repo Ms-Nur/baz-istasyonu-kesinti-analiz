@@ -483,3 +483,123 @@ def avb_puan_kaybi(avb: pd.DataFrame, kes: pd.DataFrame, cluster: str, network: 
         ne_olurdu["katsayi"] = katsayi[cluster]
     return {"cluster": cluster, "network": network, "gun": int(len(a)), "tam_puan": tam, "potansiyel": potansiyel,
             "gerceklesen": round(gercek, 2), "kayiplar": goster, "ne_olurdu": ne_olurdu, "bolge_final": bolge_final}
+
+
+# ---------------------------------------------------------------- backup ihtiyaç: geri test (yöntem doğrulaması)
+def _enerji_olaylari(kes: pd.DataFrame, birlestir: bool) -> pd.DataFrame:
+    d = kes[aku_enerji_maskesi(kes)].copy()
+    d['bkp'] = d['backup'].map(backup_dakika)
+    d = d[d['bkp'].notna()].copy()
+    d['sure_dk'] = pd.to_numeric(d['kesinti_sure_saat'], errors='coerce').fillna(0) * 60
+    d['tarih_dt'] = pd.to_datetime(d['tarih'], errors='coerce')
+    d = d[d['tarih_dt'].notna()]
+    if birlestir:
+        d = enerji_olaylarini_birlestir(d)
+    else:
+        d['donus'] = d['bkp'] + d['sure_dk']
+    return d.sort_values('tarih_dt')
+
+
+def _ihtiyac_eski(d: pd.DataFrame, kesim: pd.Timestamp) -> dict:
+    """Önceki yöntem: gün devri satırları ayrı, tüm geçmiş, saha medyanı (3'ten az olayda ilçe medyanı) + 30 dk."""
+    x = d[d['tarih_dt'] < kesim]
+    n = x.groupby('site_id').size()
+    med_s = x.groupby('site_id')['donus'].median()
+    med_i = x.groupby('ilce')['donus'].median()
+    ilce = x.groupby('site_id')['ilce'].agg(lambda s: s.mode().iat[0] if not s.mode().empty else '')
+    out = {}
+    for sid in n.index:
+        b = med_s[sid] if n[sid] >= 3 else med_i.get(ilce.get(sid))
+        if b is not None and pd.notna(b):
+            out[sid] = float(b) + 30
+    return out
+
+
+def _ihtiyac_yeni(d: pd.DataFrame, kesim: pd.Timestamp) -> dict:
+    """Yeni yöntem: gün devri tek olay, son 12 ay ağırlıklı P90 (kritik) / P85; ≤2 olay → son 1 ayda olay varsa ortalama."""
+    x = d[(d['tarih_dt'] < kesim) & (d['tarih_dt'] >= kesim - pd.DateOffset(months=IHTIYAC_PENCERE_AY))].copy()
+    if x.empty:
+        return {}
+    site_son = x.groupby('site_id')['tarih_dt'].transform('max')
+    x['agirlik'] = 1.0
+    x.loc[x['tarih_dt'] >= kesim - pd.DateOffset(months=6), 'agirlik'] = 2.0
+    x.loc[x['tarih_dt'] >= site_son - pd.DateOffset(months=3), 'agirlik'] = 3.0
+    out = {}
+    for sid, g in x.groupby('site_id'):
+        spof = pd.to_numeric(g['spof'], errors='coerce').max() if 'spof' in g else None
+        gelir = pd.to_numeric(g['gelir'], errors='coerce').max() if 'gelir' in g else None
+        kritik = bool((spof is not None and pd.notna(spof) and spof > 0) or (gelir is not None and pd.notna(gelir) and gelir > YUKSEK_GELIR))
+        if len(g) <= AZ_OLAY:
+            if g['tarih_dt'].max() >= kesim - pd.DateOffset(months=1):
+                out[sid] = float(g['donus'].mean())
+        else:
+            out[sid] = _agirlikli_yuzdelik(g['donus'], g['agirlik'], HEDEF_KRITIK if kritik else HEDEF_NORMAL)
+    return out
+
+
+def ihtiyac_geri_test(kes: pd.DataFrame, yuk: pd.DataFrame, kesimler_ay=(12, 9, 6), test_ay: int = 6) -> dict:
+    """Geri test: kesim tarihine (son veri − k ay) kadarki veriyle ihtiyaç hesaplanır, sonraki test_ay ayın GERÇEK
+    olaylarıyla karşılaştırılır. Gerçek olaylar her iki yöntem için de aynı (gün devri birleşik) kabul edilir.
+      kapsama      : test olaylarının yüzde kaçında şebeke dönüşü ≤ tahmin edilen ihtiyaç (yeni yöntemin hedefi %85–90)
+      karar isabeti: 'kapasite yetersiz' (teorik < ihtiyaç) dediği sahada test döneminde gerçekten dönüş > teorik oldu mu
+      ortalama ihtiyaç: tahminin büyüklüğü (gereksiz büyük kapasite önerisinin göstergesi)"""
+    ham = _enerji_olaylari(kes, birlestir=False)
+    olay = _enerji_olaylari(kes, birlestir=True)
+    if olay.empty:
+        return {'hata': 'Enerji kesintisi verisi yok'}
+    son_t = olay['tarih_dt'].max()
+    teorik = {}
+    for _, y in yuk.iterrows():
+        if y['yuk_akim'] and y['yuk_akim'] > 0 and y['aku_kapasite'] and y['aku_kapasite'] > 0:
+            teorik[y['site_id']] = y['aku_kapasite'] * KULLANILABILIR / y['yuk_akim'] * 60
+    ortak = {'eski': {'olay': 0, 'kapsanan': 0}, 'yeni': {'olay': 0, 'kapsanan': 0}}
+    donemler, toplam = [], {'eski': {'olay': 0, 'kapsanan': 0, 'tp': 0, 'fp': 0, 'fn': 0, 'tn': 0, 'ihtiyac': []},
+                            'yeni': {'olay': 0, 'kapsanan': 0, 'tp': 0, 'fp': 0, 'fn': 0, 'tn': 0, 'ihtiyac': []}}
+    for k in kesimler_ay:
+        kesim = son_t - pd.DateOffset(months=k)
+        bitis = kesim + pd.DateOffset(months=test_ay)
+        test = olay[(olay['tarih_dt'] >= kesim) & (olay['tarih_dt'] < bitis)]
+        if test.empty:
+            continue
+        tahmin = {'eski': _ihtiyac_eski(ham, kesim), 'yeni': _ihtiyac_yeni(olay, kesim)}
+        satir = {'kesim': kesim.strftime('%Y-%m-%d'), 'test_bitis': min(bitis, son_t).strftime('%Y-%m-%d')}
+        # aynı sahalar üzerinde adil karşılaştırma (iki yöntemin de tahmin ürettiği sahalar)
+        ortak_s = set(tahmin['eski']) & set(tahmin['yeni'])
+        to = test[test['site_id'].isin(ortak_s)]
+        for ad, th in tahmin.items():
+            ortak[ad]['olay'] += len(to)
+            ortak[ad]['kapsanan'] += int((to['donus'] <= to['site_id'].map(th)).sum())
+        for ad, th in tahmin.items():
+            t = test[test['site_id'].isin(th.keys())]
+            kap = int((t['donus'] <= t['site_id'].map(th)).sum())
+            top = toplam[ad]
+            top['olay'] += len(t); top['kapsanan'] += kap
+            # karar isabeti (yük dosyası olan sahalar): tahmin 'yetersiz' = teorik < ihtiyaç
+            tp = fp = fn = tn = 0
+            maks = test.groupby('site_id')['donus'].max()
+            for sid, ih in th.items():
+                if sid not in teorik:
+                    continue
+                tahmin_yetersiz = teorik[sid] < ih
+                gercek_yetersiz = bool(maks.get(sid, 0) > teorik[sid])
+                tp += tahmin_yetersiz and gercek_yetersiz; fp += tahmin_yetersiz and not gercek_yetersiz
+                fn += (not tahmin_yetersiz) and gercek_yetersiz; tn += (not tahmin_yetersiz) and not gercek_yetersiz
+            for kk, vv in (('tp', tp), ('fp', fp), ('fn', fn), ('tn', tn)):
+                top[kk] += vv
+            top['ihtiyac'] += list(th.values())
+            satir[ad] = {'saha': len(th), 'olay': int(len(t)), 'kapsama': round(kap / len(t) * 100, 1) if len(t) else None}
+        donemler.append(satir)
+
+    def ozet(v):
+        p = v['tp'] / (v['tp'] + v['fp']) if v['tp'] + v['fp'] else None
+        r = v['tp'] / (v['tp'] + v['fn']) if v['tp'] + v['fn'] else None
+        f1 = 2 * p * r / (p + r) if p and r else None
+        return {'olay': v['olay'], 'kapsama': round(v['kapsanan'] / v['olay'] * 100, 1) if v['olay'] else None,
+                'isabet': None if p is None else round(p * 100, 1), 'yakalama': None if r is None else round(r * 100, 1),
+                'f1': None if f1 is None else round(f1, 3), 'tp': v['tp'], 'fp': v['fp'], 'fn': v['fn'], 'tn': v['tn'],
+                'ort_ihtiyac': round(float(pd.Series(v['ihtiyac']).median())) if v['ihtiyac'] else None}
+    ortak_ozet = {ad: (round(v['kapsanan'] / v['olay'] * 100, 1) if v['olay'] else None) for ad, v in ortak.items()}
+    return {'donemler': donemler, 'eski': ozet(toplam['eski']), 'yeni': ozet(toplam['yeni']),
+            'ortak_kapsama': ortak_ozet, 'ortak_olay': ortak['eski']['olay'],
+            'parametre': {'kesimler_ay': list(kesimler_ay), 'test_ay': test_ay, 'hedef_kritik': round(HEDEF_KRITIK * 100),
+                          'hedef_normal': round(HEDEF_NORMAL * 100), 'pencere_ay': IHTIYAC_PENCERE_AY}}
