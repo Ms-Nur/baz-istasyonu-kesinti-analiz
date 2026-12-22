@@ -459,6 +459,31 @@ def tablo_olustur():
             PRIMARY KEY (tarih, teknoloji)
         )
     """)
+    # Admin › İşlem geçmişi: kim, neyi, ne zaman yaptı (POST/PUT/DELETE istekleri)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS islem_log (
+            id SERIAL PRIMARY KEY,
+            zaman TEXT NOT NULL,
+            kullanici TEXT,
+            yontem TEXT,
+            yol TEXT,
+            islem TEXT,
+            ayrinti TEXT,
+            durum INTEGER
+        )
+    """)
+    # Veri & İndirme kapsama haritası: her yüklemenin kapsadığı tarih aralığı (yalnız kayıt amaçlı)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS veri_yukleme_log (
+            id SERIAL PRIMARY KEY,
+            kaynak TEXT NOT NULL,
+            yil INTEGER,
+            bas TEXT,
+            bit TEXT,
+            kayit INTEGER,
+            zaman TEXT
+        )
+    """)
     # KPI Trafik Availability: düşüş günlerine eklenen kısa notlar (grafik ve PNG'de görünür)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS kpi_gun_notlar (

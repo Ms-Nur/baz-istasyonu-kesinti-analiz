@@ -33,7 +33,8 @@ export default function KpiOzetKartlar() {
         <Tile etiket={`${v.yil} median availability`} deger={yuzde(v.medyan)}
           baglam={v.referans != null ? `Referans ${yuzde(v.referans)}${hedefte ? " ile aynı seviye" : ` · ${pp(fark)} pp`}` : "Referans girilmemiş"}
           chip={v.referans != null ? (hedefte ? "Hedefte" : "Hedef altı") : null} chipTur={hedefte ? "ok" : "warn"} />
-        <Tile etiket="Hedefi tutan ay" deger={ay.tutan ?? "—"} birim={ay.ay ? `/ ${ay.ay}` : ""} baglam={onceki || "Aylık medyan ≥ yıl referansı"} />
+        <Tile etiket="Referansı tutan ay" deger={ay.tutan ?? "—"} birim={ay.ay ? `/ ${ay.ay}` : ""}
+          baglam={`Aylık medyan ≥ ${v.yil} KPI referansı (${yuzde(v.referans)}). AVB'deki H1/H2 değil.${onceki ? ` Önceki: ${onceki}` : ""}`} />
         <Tile etiket="Son 30 günde düşüş" deger={v.dusus_gun} birim="gün" baglam="Referansın 0,002 pp+ altı"
           chip={`Notlu: ${v.notlu_dusus}`} chipTur="info" />
         <Tile etiket="Yıllık değişim" deger={v.degisim == null ? "—" : pp(v.degisim)} birim="pp"

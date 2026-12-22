@@ -14,7 +14,7 @@ import Merkez from "./Merkez";
 import { PALET, useTemaCss } from "./tema";
 import { useVeriKapsama, VeriOzetKartlari, KapsamaHaritasi, HazirDosyalar } from "./VeriKapsama";
 import { Kart, Btn, Seg } from "./ui";
-import { AvbOzetKartlar, AvbGunlukIsi, AvbClusterOzet } from "./AvbOzet";
+import { AvbOzetKartlar, AvbGunlukIsi, AvbClusterOzet, AvbDonemSecici } from "./AvbOzet";
 import { BOLGE, AVB_CLUSTER_RENK, AVB_PUAN_IYI, AVB_PUAN_ORTA } from "./config";
 const API = "";
 // Frontend ve API aynı Cloud Run servisinden sunulur (ara proxy yok) -> göreli adres.
@@ -108,6 +108,7 @@ function App() {
   const [revizeYukleniyor, setRevizeYukleniyor] = useState(false);
   const [revizeYuklemeDurum, setRevizeYuklemeDurum] = useState(null);
   const [istSekme, setIstSekme] = useState("avb");
+  const [avbDonem, setAvbDonem] = useState(null); // puan kaybı / günlük puan / cluster özet dönemi
   const kapsama = useVeriKapsama(`${aktifEkran}|${JSON.stringify(yuklemeDurum)}|${JSON.stringify(revizeYuklemeDurum)}|${JSON.stringify(referansYuklemeDurum)}`, aktifEkran === "veri");
   const [kesintiDetayAcik, setKesintiDetayAcik] = useState(false);
   const [sahaDetayAcik, setSahaDetayAcik] = useState(false);
@@ -1280,9 +1281,10 @@ function App() {
                   });
                 })()}
               </div>
-              <AvbPuanKaybi network={avbNetwork} />
-              <AvbGunlukIsi network={avbNetwork} />
-              <AvbClusterOzet network={avbNetwork} />
+              <AvbDonemSecici deger={avbDonem} onChange={setAvbDonem} yillar={avbYillari} />
+              <AvbPuanKaybi network={avbNetwork} donem={avbDonem} />
+              <AvbGunlukIsi network={avbNetwork} donem={avbDonem} />
+              <AvbClusterOzet network={avbNetwork} donem={avbDonem} />
 
               {Array.isArray(avbCeyrekVeri) && avbCeyrekVeri.length > 0 && (
                 <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "16px" }}>

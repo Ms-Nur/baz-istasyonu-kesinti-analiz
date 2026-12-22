@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import DashEk, { UstKategoriDumbbell } from "./DashEk";
 import { Tiles, Tile } from "./ui";
+import { IlKarsilastirma, IlceKarsilastirma } from "./DashIlce";
 import HaftalikRapor from "./HaftalikRapor";
 import "leaflet/dist/leaflet.css";
 import IL_GEOJSON from "./ilGeoJSON";
@@ -724,7 +725,7 @@ const aySecimYapIlce = async (ay) => {
   ? ilceler
   : ilceler.filter(i => i.il === ilceFiltreIl && i.cluster === IL_CLUSTER[ilceFiltreIl]);
 
-  const maxKesinti = Math.max(...filtreliIlceler.map(i => i.kesinti_sayisi), 1);
+  // (eski ilçe listesi çubuk ölçeği DashIlce içinde hesaplanıyor)
 
   // Seçili ilçelerin (çoklu seçim) kod/reason dağılım karşılaştırması: { reason: { ilce: adet } }
   const ilceKarsilastirmaVerisi = (() => {
@@ -876,45 +877,23 @@ const aySecimYapIlce = async (ay) => {
 
       {/* İLÇE ANALİZİ */}
       {aktifSekme === "ilce" && (
-  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-    {/* Sol: İlçe Listesi */}
-    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px" }}>
-      <div style={{ fontWeight: 500, fontSize: 13, marginBottom: 10, color: "#374151" }}>
-        İlçe Bazlı Kesinti ({aktifYil})
-      </div>
-      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 12 }}>
-        {iller.map(il => (
-          <button key={il} onClick={() => { setIlceFiltreIl(il); ilSecimYap(il); }}
-            style={{ padding: "3px 10px", borderRadius: 99, border: "1px solid #E2E8F0", cursor: "pointer", fontSize: 11,
-              background: ilceFiltreIl === il ? "#185FA5" : "#fff",
-              color: ilceFiltreIl === il ? "#fff" : "#64748B" }}>
-            {il === "TUMU" ? "Tümü" : il}
-          </button>
-        ))}
-      </div>
-      <div style={{ maxHeight: 450, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
-        {filtreliIlceler.map(ilce => (
-          <div key={`${ilce.ilce}-${ilce.il}-${ilce.cluster}`}
-            onClick={() => ilceDetayGetir(ilce.ilce, ilce.ilce.includes('(') ? ilce.ilce.split(' (')[0] : ilce.ilce)}
-            style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 6, cursor: "pointer",
-              background: seciliIlce === ilce.ilce ? "#EBF3FF" : "#fff",
-              border: seciliIlce === ilce.ilce ? "1px solid #185FA5" : "1px solid transparent" }}>
-            <div style={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0,
-              background: ilce.kesinti_sayisi > 500 ? "#E24B4A" : ilce.kesinti_sayisi > 200 ? "#EF9F27" : "#1D9E75" }} />
-            <div style={{ flex: 1, fontSize: 12, fontWeight: 500 }}>{ilce.ilce}</div>
-            <div style={{ fontSize: 10, color: "#94A3B8" }}>{ilce.il || ""}</div>
-            <MiniBar value={ilce.kesinti_sayisi} max={maxKesinti} color="#185FA5" />
-            <div style={{ width: 36, fontSize: 12, fontWeight: 600, textAlign: "right" }}>{ilce.kesinti_sayisi}</div>
-          </div>
-        ))}
-      </div>
+  <div>
+    {/* Taslak: İl karşılaştırma + İlçe karşılaştırma; ilçeye tıklayınca aşağıda ilçe detayı */}
+    <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "stretch", marginBottom: 18 }}>
+      <IlKarsilastirma yil={aktifYil} seciliIl={ilceFiltreIl}
+        onIlSec={(il) => { setIlceFiltreIl(il); ilSecimYap(il); }} />
+      <IlceKarsilastirma yil={aktifYil} ilceler={filtreliIlceler} seciliIl={ilceFiltreIl} seciliIlce={seciliIlce}
+        onIlceSec={(ilce) => {
+          ilceDetayGetir(ilce.ilce, ilce.ilce.includes('(') ? ilce.ilce.split(' (')[0] : ilce.ilce);
+          setTimeout(() => document.getElementById("ilce-detay-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
+        }} />
     </div>
 
-    {/* Sağ: İl Özeti veya İlçe Detayı */}
-    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px" }}>
+    {/* İl Özeti veya İlçe Detayı */}
+    <div id="ilce-detay-panel" style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", scrollMarginTop: 90 }}>
       {!ilOzet && !ilceDetay ? (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 200, color: "#94A3B8", fontSize: 13 }}>
-          Soldaki filtreden bir il seçin
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, color: "#94A3B8", fontSize: 13 }}>
+          İl özeti için soldan bir il, ilçe detayı için tablodan bir ilçe seçin
         </div>
       ) : ilceDetay ? (
         <div>
@@ -1110,7 +1089,7 @@ const aySecimYapIlce = async (ay) => {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "260px minmax(0, 1fr)", gap: 20 }}>
         {/* Sol: Kategori — 3G DATA Oran Tablosu (seçili cluster + aktif yıl + Q filtreli) */}
         <div>
           <div style={{ fontSize: 11, color: "#94A3B8", marginBottom: 6 }}>
@@ -1143,7 +1122,7 @@ const aySecimYapIlce = async (ay) => {
         </div>
 
         {/* Sağ: Yılların Karşılaştırması — Üst Kategori Kesinti Sayısı (yıl + Q filtreli tek grafik) */}
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 2 }}>
             <button onClick={() => pngIndir(ustKategoriRef, "Ust_Kategori_Yillik_Kesinti.png", "ustkategori")} disabled={pngIndiriliyor === "ustkategori"}
               style={{ padding: "3px 10px", background: "#fff", border: "1px solid #E2E8F0", borderRadius: 6, cursor: "pointer", fontSize: 11 }}>
@@ -1195,14 +1174,16 @@ const aySecimYapIlce = async (ay) => {
             const mod = ustKategoriYillikVeri.mod || "kategori";
             const ceyrekler = ustKategoriYillikVeri.ceyrekler?.length ? ustKategoriYillikVeri.ceyrekler : [1, 2, 3, 4];
 
+            // Çok yıl × çok Q seçilince çubuklar kart dışına taşmasın: genişlik ve aralıklar sığacak şekilde küçülür
+            let bw = 24, kGap = 32, qGap = 14;
             const yilCubuklari = (yilVerisi) => (
-              <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 140 }}>
+              <div style={{ display: "flex", alignItems: "flex-end", gap: bw < 18 ? 2 : 3, height: 140 }}>
                 {clusterYillar.map((y, idx) => {
                   const deger = yilVerisi[y] || 0;
                   const maxTum = mod === "ceyrek" ? maxTumCeyrek : maxTumKategori;
                   return (
-                    <div key={y} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 24 }}>
-                      <div style={{ fontSize: 9, fontWeight: 700, color: "#374151", marginBottom: 2 }}>{deger.toLocaleString("tr-TR")}</div>
+                    <div key={y} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: bw }}>
+                      <div style={{ fontSize: bw < 16 ? 8 : 9, fontWeight: 700, color: "#374151", marginBottom: 2, whiteSpace: "nowrap" }}>{deger.toLocaleString("tr-TR")}</div>
                       <div style={{
                         width: "100%", borderRadius: "3px 3px 0 0",
                         height: `${maxTum > 0 ? (deger / maxTum) * 100 : 0}px`,
@@ -1219,7 +1200,7 @@ const aySecimYapIlce = async (ay) => {
               var maxTumCeyrek = Math.max(...girdiler.flatMap(([, yilVerisi]) => clusterYillar.map(y => yilVerisi[y] || 0)), 1);
               return (
                 <div>
-                  <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 32, height: 185, paddingTop: 20, overflowX: "auto" }}>
+                  <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "safe center", gap: 32, height: 185, paddingTop: 20, overflowX: "auto" }}>
                     {girdiler.map(([etiket, yilVerisi]) => (
                       <div key={etiket} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, flexShrink: 0 }}>
                         {yilCubuklari(yilVerisi)}
@@ -1245,16 +1226,22 @@ const aySecimYapIlce = async (ay) => {
                 const t = qv => ceyrekler.reduce((s, q) => s + Object.values(qv[`Q${q}`] || {}).reduce((x, y) => x + y, 0), 0);
                 return t(b[1]) - t(a[1]);
               });
+            {
+              const cubukSayisi = kategoriler.length * ceyrekler.length * clusterYillar.length;
+              const bosluk = kategoriler.length * 18 + kategoriler.length * (ceyrekler.length - 1) * 6;
+              bw = Math.max(10, Math.min(24, Math.floor((1000 - bosluk) / Math.max(1, cubukSayisi)) - 3));
+              kGap = bw < 24 ? 18 : 32; qGap = bw < 24 ? 6 : 14;
+            }
             var maxTumKategori = Math.max(
               ...kategoriler.flatMap(([, qVerisi]) => ceyrekler.flatMap(q => clusterYillar.map(y => (qVerisi[`Q${q}`] || {})[y] || 0))),
               1
             );
             return (
               <div>
-                <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 32, height: 185, paddingTop: 20, overflowX: "auto" }}>
+                <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "safe center", gap: kGap, height: 185, paddingTop: 20, overflowX: "auto" }}>
                   {kategoriler.map(([kategori, qVerisi]) => (
                     <div key={kategori} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                      <div style={{ display: "flex", alignItems: "flex-end", gap: 14 }}>
+                      <div style={{ display: "flex", alignItems: "flex-end", gap: qGap }}>
                         {ceyrekler.map(q => {
                           const yilVerisi = qVerisi[`Q${q}`] || {};
                           return (

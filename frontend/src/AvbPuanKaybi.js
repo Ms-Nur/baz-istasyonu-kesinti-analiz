@@ -1,13 +1,14 @@
 // İstatistik & AVB > AVB puan kaybının kaynağı (şelale grafiği)
 // Cluster'ın ay içinde alabileceği en yüksek puandan, her düşük günün kaybını o günün kesintisine bağlar.
 import { useState, useEffect, useRef } from "react";
+import { donemSorgu } from "./AvbOzet";
 
 const authFetch = (url) => fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
 const p2 = (v) => (v == null ? "—" : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const RENK = { "Enerji": "#0369A1", "HW": "#2563EB", "HW Diğer": "#7C3AED", "Transmisyon": "#0F766E", "Sıcaklık": "#EA580C", "Fiber": "#64748B", "İş emri yok": "#B45309", "Diğer": "#94A3B8" };
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
-export default function AvbPuanKaybi({ network = "2G-3G" }) {
+export default function AvbPuanKaybi({ network = "2G-3G", donem = null }) {
   const [cluster, setCluster] = useState("");
   const [net, setNet] = useState(network);
   const [v, setV] = useState(null);
@@ -16,9 +17,9 @@ export default function AvbPuanKaybi({ network = "2G-3G" }) {
   useEffect(() => { setNet(network); }, [network]);
   useEffect(() => {
     setV(null);
-    authFetch(`/avb/puan-kaybi?network=${encodeURIComponent(net)}${cluster ? `&cluster=${encodeURIComponent(cluster)}` : ""}`)
+    authFetch(`/avb/puan-kaybi?network=${encodeURIComponent(net)}${cluster ? `&cluster=${encodeURIComponent(cluster)}` : ""}${donemSorgu(donem)}`)
       .then(r => r.json()).then(setV).catch(e => setV({ hata: String(e) }));
-  }, [cluster, net]);
+  }, [cluster, net, donem]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const png = async () => {
     if (!window.html2canvas) {
@@ -40,7 +41,7 @@ export default function AvbPuanKaybi({ network = "2G-3G" }) {
     <section ref={ref} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 16, marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
         <div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: "#1E293B" }}>AVB puan kaybının kaynağı · {v?.cluster || cluster} · {net}{v?.ay ? ` · ${AYLAR[v.ay - 1]} ${v.yil}` : ""}</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: "#1E293B" }}>AVB puan kaybının kaynağı · {v?.cluster || cluster} · {net}{v?.ceyrek ? ` · ${v.yil} Q${v.ceyrek}` : v?.ay ? ` · ${AYLAR[v.ay - 1]} ${v.yil}` : ""}</div>
           <div style={{ fontSize: 12, color: "#64748B" }}>Her düşük puanlı gün, cluster kayıp dosyasına göre o gün clusterda en çok {net === "LTE" ? "4G" : "3G"} data kaybettiren sahaya bağlanır; revize/günlük datada kesinti kaydı yoksa “iş emri yansımamış” yazar. Satıra tıklayınca sahalar ve clustera etki oranları açılır.</div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

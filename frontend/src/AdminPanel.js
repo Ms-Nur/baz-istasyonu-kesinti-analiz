@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 
 import { BOLGE } from "./config";
+import { useIslemLog, IslemGecmisi, SonCalisma } from "./AdminIslem";
 
 const API = "";
 // Frontend ve API aynı Cloud Run servisinden sunulur; ara proxy (ve onun 60 sn
@@ -123,6 +124,8 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
   const [ckTemizleYukleniyor, setCkTemizleYukleniyor] = useState(false);
   const [ckTemizleMesaj, setCkTemizleMesaj] = useState("");
+  // işlem sonrası mesajlar değişince günlük yeniden okunur
+  const islemLog = useIslemLog(500, `${aktifSekme}-${hazirMesaj}-${ilClusterMesaj}-${arsivMesaj}-${silMesaj}-${mainsMesaj}-${mainsYenileMesaj}-${ckSilMesaj}-${ckTemizleMesaj}-${ekleMesaj}-${sifirMesaj}`);
   const [ckTemizleHata, setCkTemizleHata] = useState("");
 
   // KPI Trafik Availability (bölge) excel yükleme
@@ -479,7 +482,7 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
 
       {/* Sekmeler */}
       <div role="group" style={{ display: "inline-flex", gap: 2, padding: 3, background: "#E8ECF2", borderRadius: 9, marginBottom: 20, flexWrap: "wrap" }}>
-        {[["liste", "Kullanıcılar"], ["ekle", "Kullanıcı Ekle"], ["sifre", "Şifre Sıfırla"], ["sistem", "Veri yönetimi ve bakım"]].map(([id, label]) => (
+        {[["liste", "Kullanıcılar"], ["ekle", "Kullanıcı ekle"], ["sifre", "Şifre sıfırla"], ["veri", "Veri yönetimi"], ["bakim", "Bakım"], ["gecmis", "İşlem geçmişi"]].map(([id, label]) => (
           <button key={id} onClick={() => setAktifSekme(id)}
             style={{ height: 34, padding: "0 16px", border: 0, borderRadius: 7,
               background: aktifSekme === id ? "#fff" : "transparent", cursor: "pointer", fontSize: 13, fontWeight: 600,
@@ -631,26 +634,136 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
       )}
 
       {/* Sistem */}
-      {aktifSekme === "sistem" && (
-        <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "24px", maxWidth: 480 }}>
-          <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>Hazır Dosyaları Yenile</div>
-          <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
-            Filtresiz "Tüm Kesintiler" indirmesinde kullanılan tüm yılların hazır Excel dosyalarını
-            veritabanından yeniden üretir. Export/format mantığında bir düzeltme yapıldığında
-            (ör. bir kolon hesaplaması) yeni veri yüklemesi beklemeden burada tek tıkla uygulanır.
+      {aktifSekme === "veri" && (
+        <div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 18, marginBottom: 18, alignItems: "start" }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", boxShadow: "0 1px 2px rgba(15,23,42,.04)", display: "flex", flexDirection: "column", minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
+              Tarihe Göre Kesinti Sil
+            </div>
+            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
+              Hatalı/eksik yüklenmiş bir günün kayıtlarını siler. Düzeltilmiş data.xlsx'i tekrar
+              yüklemeden önce kullanılır — aynı tarih tekrar yüklendiğinde mevcut kayıtlar
+              güncellenmez, sadece atlanır; bu yüzden önce o tarihe ait eski kayıtların
+              silinmesi gerekir.
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {silHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {silHata}</div>}
+              {silMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {silMesaj}</div>}
+              <TarihAraligi bas={silTarih} bit={silBitis} setBas={setSilTarih} setBit={setSilBitis} />
+              <button onClick={tarihSil} disabled={silYukleniyor}
+                style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
+                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
+                  opacity: silYukleniyor ? 0.6 : 1 }}>
+                {silYukleniyor ? "Siliniyor..." : (silBitis && silBitis !== silTarih ? "Bu Tarih Aralığındaki Kayıtları Sil" : "Bu Tarihe Ait Kayıtları Sil")}
+              </button>
+            </div>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 28 }}>
-            {hazirHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {hazirHata}</div>}
-            {hazirMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {hazirMesaj}</div>}
-            <button onClick={hazirDosyayiYenile} disabled={hazirYenileniyor}
-              style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6,
-                padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                opacity: hazirYenileniyor ? 0.6 : 1 }}>
-              {hazirYenileniyor ? "Yenileniyor..." : "Hazır Dosyaları Yenile"}
-            </button>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", boxShadow: "0 1px 2px rgba(15,23,42,.04)", display: "flex", flexDirection: "column", minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
+              Cluster Kayıp Analizi - Tarih Sil
+            </div>
+            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
+              Birikmiş Cluster Kayıp Analizi dosyasından (3G/4G) sadece bu tarihe ait satırları
+              siler. Aynı tarih artık üzerine sessizce yazılmadığı için, o günü düzeltilmiş
+              dosyayla tekrar yüklemeden önce burada silinmesi gerekir.
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {ckSilHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {ckSilHata}</div>}
+              {ckSilMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {ckSilMesaj}</div>}
+              <TarihAraligi bas={ckSilTarih} bit={ckSilBitis} setBas={setCkSilTarih} setBit={setCkSilBitis} />
+              <button onClick={clusterKayipTarihSil} disabled={ckSilYukleniyor}
+                style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
+                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
+                  opacity: ckSilYukleniyor ? 0.6 : 1 }}>
+                {ckSilYukleniyor ? "Siliniyor..." : (ckSilBitis && ckSilBitis !== ckSilTarih ? "Bu Tarih Aralığının Cluster Kayıp Verisini Sil" : "Bu Tarihin Cluster Kayıp Verisini Sil")}
+              </button>
+            </div>
           </div>
-
-          <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginBottom: 28 }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", boxShadow: "0 1px 2px rgba(15,23,42,.04)", display: "flex", flexDirection: "column", minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
+              KPI Trafik Availability ({BOLGE}) Excel Yükle
+            </div>
+            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
+              "KPI-GENEL 2G3G/LTE TRAFFIC AVAILABILITY" + "2G/3G/LTE DATA VOLUME TB" kolonlarını
+              içeren ham bölge excelini yükler (ör. ornek_veri/kpi_bolge.xlsx). Dosyada 2 yıl (ör.
+              2024+2025+2026) aynı anda bulunduğundan tek yükleme ikisini de işler. Aynı tarih tekrar
+              yüklenirse mevcut değerler korunur (NULL ile ezilmez), sadece gelen alanlar güncellenir.
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {kpiHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {kpiHata}</div>}
+              {kpiMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {kpiMesaj}</div>}
+              <div>
+                <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Bölge</div>
+                <select value={kpiBolge} onChange={e => setKpiBolge(e.target.value)}
+                  style={{ width: "100%", padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
+                  <option value={BOLGE}>{BOLGE}</option>
+                </select>
+              </div>
+              <input type="file" accept=".xlsx"
+                onChange={e => setKpiDosya(e.target.files?.[0] || null)} />
+              {kpiDosya && (
+                <div style={{ fontSize: 12, color: "#64748B" }}>{kpiDosya.name}</div>
+              )}
+              <button onClick={kpiExcelYukle} disabled={kpiYukleniyor}
+                style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6,
+                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
+                  opacity: kpiYukleniyor ? 0.6 : 1 }}>
+                {kpiYukleniyor ? "Yükleniyor..." : "KPI Excel Yükle"}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div style={{ marginBottom: 18 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#991B1B", margin: "4px 0 8px" }}>Tehlikeli bölge · geri alınamaz</div>
+          <div style={{ background: "#FFF8F8", border: "1.5px solid #F3B4B4", borderRadius: 12, padding: "18px 20px", display: "flex", flexDirection: "column", minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
+              Cluster Kayıp Analizi - Komple Temizle
+            </div>
+            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
+              Birikmiş Cluster Kayıp Analizi dosyasını (TÜM tarihler, 3G+4G) komple siler.
+              Kirli/şüpheli birikimi sıfırlayıp baştan temiz yükleme yapmak için kullanılır.
+              Geri alınamaz.
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {ckTemizleHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {ckTemizleHata}</div>}
+              {ckTemizleMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {ckTemizleMesaj}</div>}
+              <button onClick={clusterKayipKompleTemizle} disabled={ckTemizleYukleniyor}
+                style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
+                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
+                  opacity: ckTemizleYukleniyor ? 0.6 : 1 }}>
+                {ckTemizleYukleniyor ? "Temizleniyor..." : "Cluster Kayıp Dosyasını Komple Temizle"}
+              </button>
+            </div>
+          </div>
+        </div>
+        <IslemGecmisi log={islemLog} />
+        </div>
+      )}
+      {aktifSekme === "bakim" && (
+        <div>
+        <div style={{ fontSize: 13, color: "#556070", marginBottom: 12 }}>Bu işlemler veriyi silmez, yeniden hesaplar.</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 18, marginBottom: 18, alignItems: "start" }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", boxShadow: "0 1px 2px rgba(15,23,42,.04)", display: "flex", flexDirection: "column", minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>Hazır Dosyaları Yenile</div>
+            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
+              Filtresiz "Tüm Kesintiler" indirmesinde kullanılan tüm yılların hazır Excel dosyalarını
+              veritabanından yeniden üretir. Export/format mantığında bir düzeltme yapıldığında
+              (ör. bir kolon hesaplaması) yeni veri yüklemesi beklemeden burada tek tıkla uygulanır.
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 28 }}>
+              {hazirHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {hazirHata}</div>}
+              {hazirMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {hazirMesaj}</div>}
+              <button onClick={hazirDosyayiYenile} disabled={hazirYenileniyor}
+                style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6,
+                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
+                  opacity: hazirYenileniyor ? 0.6 : 1 }}>
+                {hazirYenileniyor ? "Yenileniyor..." : "Hazır Dosyaları Yenile"}
+              </button>
+            </div>
+            <div style={{ marginTop: "auto", paddingTop: 8 }}><SonCalisma log={islemLog} yollar={["/admin/hazir-yenile"]} /></div>
+          </div>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", boxShadow: "0 1px 2px rgba(15,23,42,.04)", display: "flex", flexDirection: "column", minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>İl / Cluster Yenile</div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
               DB'deki TÜM kayıtların İl/İlçe/Cluster/Cluster Dağılımı alanlarını referans.xlsx
@@ -669,9 +782,9 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                 {ilClusterYenileniyor ? "Yenileniyor..." : "İl / Cluster Yenile"}
               </button>
             </div>
+            <div style={{ marginTop: "auto", paddingTop: 8 }}><SonCalisma log={islemLog} yollar={["/admin/il-cluster-yenile"]} /></div>
           </div>
-
-          <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginBottom: 28 }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", boxShadow: "0 1px 2px rgba(15,23,42,.04)", display: "flex", flexDirection: "column", minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Mains Yenile (Arşivden - dosya seçmeden)
             </div>
@@ -707,9 +820,9 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                 {arsivYukleniyor ? "İşleniyor..." : `Seçili Tarihleri Güncelle (${arsivSecili.length})`}
               </button>
             </div>
+            <div style={{ marginTop: "auto", paddingTop: 8 }}><SonCalisma log={islemLog} yollar={["/veri/mains-yenile-tarih"]} /></div>
           </div>
-
-          <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginBottom: 28 }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", boxShadow: "0 1px 2px rgba(15,23,42,.04)", display: "flex", flexDirection: "column", minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Mains Yenile (Dosya Yükleyerek)
             </div>
@@ -737,9 +850,9 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                 {mainsYenileYukleniyor ? "İşleniyor..." : "Mains Yenile"}
               </button>
             </div>
+            <div style={{ marginTop: "auto", paddingTop: 8 }}><SonCalisma log={islemLog} yollar={["/veri/mains-yenile"]} /></div>
           </div>
-
-          <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginBottom: 28 }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: "18px 20px", boxShadow: "0 1px 2px rgba(15,23,42,.04)", display: "flex", flexDirection: "column", minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
               Mains Kolonlarını Geriye Dönük Doldur
             </div>
@@ -764,109 +877,13 @@ export default function AdminPanel({ onVeriDegisti } = {}) {
                 {mainsYukleniyor ? "İşleniyor..." : "Seçilen Dosyaları İşle"}
               </button>
             </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20 }}>
-            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
-              Tarihe Göre Kesinti Sil
-            </div>
-            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
-              Hatalı/eksik yüklenmiş bir günün kayıtlarını siler. Düzeltilmiş data.xlsx'i tekrar
-              yüklemeden önce kullanılır — aynı tarih tekrar yüklendiğinde mevcut kayıtlar
-              güncellenmez, sadece atlanır; bu yüzden önce o tarihe ait eski kayıtların
-              silinmesi gerekir.
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {silHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {silHata}</div>}
-              {silMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {silMesaj}</div>}
-              <TarihAraligi bas={silTarih} bit={silBitis} setBas={setSilTarih} setBit={setSilBitis} />
-              <button onClick={tarihSil} disabled={silYukleniyor}
-                style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
-                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                  opacity: silYukleniyor ? 0.6 : 1 }}>
-                {silYukleniyor ? "Siliniyor..." : (silBitis && silBitis !== silTarih ? "Bu Tarih Aralığındaki Kayıtları Sil" : "Bu Tarihe Ait Kayıtları Sil")}
-              </button>
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginTop: 20 }}>
-            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
-              Cluster Kayıp Analizi - Tarih Sil
-            </div>
-            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
-              Birikmiş Cluster Kayıp Analizi dosyasından (3G/4G) sadece bu tarihe ait satırları
-              siler. Aynı tarih artık üzerine sessizce yazılmadığı için, o günü düzeltilmiş
-              dosyayla tekrar yüklemeden önce burada silinmesi gerekir.
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {ckSilHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {ckSilHata}</div>}
-              {ckSilMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {ckSilMesaj}</div>}
-              <TarihAraligi bas={ckSilTarih} bit={ckSilBitis} setBas={setCkSilTarih} setBit={setCkSilBitis} />
-              <button onClick={clusterKayipTarihSil} disabled={ckSilYukleniyor}
-                style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
-                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                  opacity: ckSilYukleniyor ? 0.6 : 1 }}>
-                {ckSilYukleniyor ? "Siliniyor..." : (ckSilBitis && ckSilBitis !== ckSilTarih ? "Bu Tarih Aralığının Cluster Kayıp Verisini Sil" : "Bu Tarihin Cluster Kayıp Verisini Sil")}
-              </button>
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginTop: 20 }}>
-            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
-              Cluster Kayıp Analizi - Komple Temizle
-            </div>
-            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
-              Birikmiş Cluster Kayıp Analizi dosyasını (TÜM tarihler, 3G+4G) komple siler.
-              Kirli/şüpheli birikimi sıfırlayıp baştan temiz yükleme yapmak için kullanılır.
-              Geri alınamaz.
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {ckTemizleHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {ckTemizleHata}</div>}
-              {ckTemizleMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {ckTemizleMesaj}</div>}
-              <button onClick={clusterKayipKompleTemizle} disabled={ckTemizleYukleniyor}
-                style={{ background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6,
-                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                  opacity: ckTemizleYukleniyor ? 0.6 : 1 }}>
-                {ckTemizleYukleniyor ? "Temizleniyor..." : "Cluster Kayıp Dosyasını Komple Temizle"}
-              </button>
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: 20, marginTop: 20 }}>
-            <div style={{ fontWeight: 600, fontSize: 14, color: "#0F172A", marginBottom: 6 }}>
-              KPI Trafik Availability ({BOLGE}) Excel Yükle
-            </div>
-            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 16 }}>
-              "KPI-GENEL 2G3G/LTE TRAFFIC AVAILABILITY" + "2G/3G/LTE DATA VOLUME TB" kolonlarını
-              içeren ham bölge excelini yükler (ör. ornek_veri/kpi_bolge.xlsx). Dosyada 2 yıl (ör.
-              2024+2025+2026) aynı anda bulunduğundan tek yükleme ikisini de işler. Aynı tarih tekrar
-              yüklenirse mevcut değerler korunur (NULL ile ezilmez), sadece gelen alanlar güncellenir.
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {kpiHata && <div style={{ background: "#FCEBEB", color: "#9B1C1C", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>⚠️ {kpiHata}</div>}
-              {kpiMesaj && <div style={{ background: "#EAF3DE", color: "#2E6B0E", padding: "8px 12px", borderRadius: 6, fontSize: 13 }}>✓ {kpiMesaj}</div>}
-              <div>
-                <div style={{ fontSize: 12, color: "#374151", marginBottom: 6 }}>Bölge</div>
-                <select value={kpiBolge} onChange={e => setKpiBolge(e.target.value)}
-                  style={{ width: "100%", padding: "8px 12px", border: "1px solid #E2E8F0", borderRadius: 6, fontSize: 13 }}>
-                  <option value={BOLGE}>{BOLGE}</option>
-                </select>
-              </div>
-              <input type="file" accept=".xlsx"
-                onChange={e => setKpiDosya(e.target.files?.[0] || null)} />
-              {kpiDosya && (
-                <div style={{ fontSize: 12, color: "#64748B" }}>{kpiDosya.name}</div>
-              )}
-              <button onClick={kpiExcelYukle} disabled={kpiYukleniyor}
-                style={{ background: "#185FA5", color: "#fff", border: "none", borderRadius: 6,
-                  padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                  opacity: kpiYukleniyor ? 0.6 : 1 }}>
-                {kpiYukleniyor ? "Yükleniyor..." : "KPI Excel Yükle"}
-              </button>
-            </div>
+            <div style={{ marginTop: "auto", paddingTop: 8 }}><SonCalisma log={islemLog} yollar={["/veri/mains-3kolon-geriye-doldur"]} /></div>
           </div>
         </div>
+        <IslemGecmisi log={islemLog} />
+        </div>
       )}
+      {aktifSekme === "gecmis" && <IslemGecmisi log={islemLog} baslik="İşlem geçmişi" tam />}
     </div>
   );
 }

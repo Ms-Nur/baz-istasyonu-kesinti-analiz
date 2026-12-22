@@ -202,13 +202,91 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ---- İşlem geçmişi (Admin › İşlem geçmişi): değiştiren istekler kayıt altına alınır; isteği asla bozmaz ----
+_ISLEM_AD = [
+    ("/veri-yukle", "Günlük data / cluster kayıp yüklendi"), ("/revize-yukle", "Revize yüklendi"), ("/avb-yukle", "AVB yüklendi"),
+    ("/referans-yukle", "Referans yüklendi"), ("/admin/avb-sablon-ileri-al", "AVB şablonu ileri alındı"), ("/admin/kullanici-sil", "Kullanıcı silindi"),
+    ("/aku/yuk-yukle", "Saha yük dosyası yüklendi"), ("/manuel/", "Manuel saha işlemi"), ("/cluster/ariza", "Cluster arıza notu"),
+    ("/kpi/referans-ayarla", "KPI referansı ayarlandı"), ("/admin/tarih-sil", "Tarihe göre kesinti silindi"),
+    ("/admin/cluster-kayip-tarih-sil", "Cluster kayıp tarih silindi"), ("/admin/cluster-kayip-komple-temizle", "Cluster kayıp komple temizlendi"),
+    ("/admin/hazir-yenile", "Hazır dosyalar yenilendi"), ("/admin/il-cluster-yenile", "İl / cluster yenilendi"),
+    ("/veri/mains-yenile-tarih", "Mains yenilendi (arşivden)"), ("/veri/mains-yenile", "Mains yenilendi (dosyayla)"), ("/veri/mains-3kolon", "Mains geriye dönük dolduruldu"),
+    ("/kpi/excel-yukle", "KPI excel yüklendi"), ("/admin/kullanici-ekle", "Kullanıcı eklendi"), ("/admin/kullanici-rol", "Kullanıcı rolü değişti"),
+    ("/admin/kullanici-durum", "Kullanıcı durumu değişti"), ("/admin/sifre-sifirla", "Şifre sıfırlandı"),
+    ("/aku/", "Akü takip işlemi"), ("/sicaklik/", "Sıcaklık takip işlemi"), ("/kpi/gun-not", "KPI gün notu"), ("/kesinti", "Kesinti kaydı düzenlendi"),
+]
+_ISLEM_ATLA = ("/auth/", "/kpi/not-konum", "/sifre", "/giris")
+
+
+def _islem_adi(yol: str) -> str:
+    for on, ad in _ISLEM_AD:
+        if yol.startswith(on):
+            return ad
+    return yol
+
+
+def _islem_yaz(kayit: tuple):
+    try:
+        conn = baglanti_olustur(); c = conn.cursor()
+        c.execute("INSERT INTO islem_log (zaman, kullanici, yontem, yol, islem, ayrinti, durum) VALUES (?,?,?,?,?,?,?)", kayit)
+        conn.commit(); conn.close()
+    except Exception as e:
+        print(f"[islem-log] yazılamadı: {e}")
+
+
+@app.middleware("http")
+async def _islem_gunlugu(request, call_next):
+    response = await call_next(request)
+    try:
+        yol = request.url.path
+        if request.method in ("POST", "PUT", "DELETE") and not any(yol.startswith(a) for a in _ISLEM_ATLA):
+            kullanici = None
+            h = request.headers.get("authorization", "")
+            if h.lower().startswith("bearer "):
+                try:
+                    kullanici = jwt.decode(h[7:], SECRET_KEY, algorithms=[ALGORITHM]).get("sub")
+                except Exception:
+                    kullanici = None
+            if kullanici:
+                from starlette.concurrency import run_in_threadpool
+                ayr = str(request.url.query)[:300] or ("/".join(yol.split("/")[3:])[:120] if yol.count("/") > 2 else "")
+                await run_in_threadpool(_islem_yaz, (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), kullanici, request.method, yol[:200],
+                                                     _islem_adi(yol), ayr, int(response.status_code)))
+    except Exception as e:
+        print(f"[islem-log] {e}")
+    return response
+
+
+@app.get("/admin/islem-log")
+def admin_islem_log(limit: int = 100, token_data=Depends(rol_kontrol("admin"))):
+    conn = baglanti_olustur()
+    df = df_oku("SELECT zaman, kullanici, yontem, yol, islem, ayrinti, durum FROM islem_log ORDER BY id DESC LIMIT ?", conn,
+                params=[int(max(1, min(limit, 1000)))])
+    son = df_oku("SELECT yol, MAX(zaman) AS z FROM islem_log WHERE durum < 400 GROUP BY yol", conn)
+    conn.close()
+    return {"kayitlar": df.to_dict("records"), "son_calisma": {r["yol"]: r["z"] for _, r in son.iterrows()}}
+
+
 REFERANS_DOSYA = 'data/referans/referans.xlsx'
 CLUSTER_KAYIP = 'data/cluster_kayip/Cluster Kayıp Analizi.xlsx'
 CIKTI_DOSYA = 'data/revize/revize_cikti.xlsx'
 YUKLENEN_DATA_KLASORU = 'data/yuklenen_data'
 
 
+def _yukleme_logla(kaynak: str, bas: str, bit: str, kayit: int = None, yil: int = None):
+    """Kapsama haritası için yükleme aralığını kaydeder; hata yüklemeyi asla bozmaz."""
+    try:
+        conn = baglanti_olustur(); c = conn.cursor()
+        c.execute("INSERT INTO veri_yukleme_log (kaynak, yil, bas, bit, kayit, zaman) VALUES (?,?,?,?,?,?)",
+                  (kaynak, yil, bas, bit, kayit, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit(); conn.close()
+    except Exception as e:
+        print(f"[yukleme-log] yazılamadı: {e}")
+
+
 def _data_xlsx_arsivle(dosya_yolu: str, tarihler) -> list:
+    for _t in sorted(set(str(t)[:10] for t in tarihler if t)):
+        _yukleme_logla("gunluk", _t, _t, yil=int(_t[:4]) if _t[:4].isdigit() else None)
     kaydedilen = []
     try:
         os.makedirs(YUKLENEN_DATA_KLASORU, exist_ok=True)
@@ -949,6 +1027,12 @@ def _revize_yukle_arka_plan(is_id: str, gecici_yol: str, yil: int):
         _log("revize_yukle_oku bitti")
         sonuc = revize_df_upsert(df, yil_varsayilan=yil)
         _log("upsert bitti")
+        try:
+            _tt = pd.to_datetime(df["tarih"], errors="coerce").dropna()
+            if not _tt.empty:
+                _yukleme_logla("revize", _tt.min().strftime("%Y-%m-%d"), _tt.max().strftime("%Y-%m-%d"), int(len(df)), yil=int(yil))
+        except Exception as _e:
+            _log(f"kapsam logu yazilamadi: {_e}")
         # Yeni yüklenen satırlarda il/ilçe/cluster boş gelebilir (revize dosyasında
         # il kolonu yok) - referanstan hemen doldurulur; aksi halde o yıl için
         # İlçe Analizi boş, Akü analizi hatalı dönüyordu ("İl/Cluster Yenile" gerekmez).
@@ -5103,12 +5187,18 @@ def aku_backup_ihtiyac(il: str = None, token_data=Depends(rol_kontrol("goruntule
 # KPI GÜN DETAYI VE NOTLARI
 # ======================================================================
 @app.get("/kpi/gunluk-son")
-def kpi_gunluk_son(bolge: str = BOLGE, gun: int = 45, token_data=Depends(rol_kontrol("goruntuleyen"))):
-    """Son N günün 2G3G/LTE availability serisi (veri olan son güne kadar) + yılın referansı."""
+def kpi_gunluk_son(bolge: str = BOLGE, gun: int = 45, bas: str = None, bit: str = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Son N günün (veya bas–bit aralığının: ay / çeyrek) 2G3G/LTE availability serisi + yılın referansı."""
     bolge = bolge.strip().upper()
     conn = baglanti_olustur()
-    df = df_oku("SELECT tarih, yil, kpi_2g3g, kpi_lte FROM kpi_trafik WHERE bolge=? AND kpi_2g3g IS NOT NULL ORDER BY tarih DESC LIMIT ?",
-                conn, params=[bolge, int(max(7, min(gun, 370)))])
+    if bas and bit:
+        df = df_oku("SELECT tarih, yil, kpi_2g3g, kpi_lte FROM kpi_trafik WHERE bolge=? AND kpi_2g3g IS NOT NULL AND tarih>=? AND tarih<=? ORDER BY tarih DESC",
+                    conn, params=[bolge, bas[:10], bit[:10]])
+    else:
+        df = df_oku("SELECT tarih, yil, kpi_2g3g, kpi_lte FROM kpi_trafik WHERE bolge=? AND kpi_2g3g IS NOT NULL ORDER BY tarih DESC LIMIT ?",
+                    conn, params=[bolge, int(max(7, min(gun, 370)))])
+    yillar = df_oku("SELECT DISTINCT yil FROM kpi_trafik WHERE bolge=? AND kpi_2g3g IS NOT NULL ORDER BY yil", conn, params=[bolge])
+    son_t = df_oku("SELECT MAX(tarih) AS t FROM kpi_trafik WHERE bolge=? AND kpi_2g3g IS NOT NULL", conn, params=[bolge])
     ref = df_oku("SELECT metrik, yil, referans_deger FROM kpi_referans WHERE bolge=?", conn, params=[bolge])
     conn.close()
     df = df.sort_values('tarih')
@@ -5118,7 +5208,8 @@ def kpi_gunluk_son(bolge: str = BOLGE, gun: int = 45, token_data=Depends(rol_kon
     seri = [{"tarih": r['tarih'], "yil": int(r['yil']),
              "kpi_2g3g": None if pd.isna(r['kpi_2g3g']) else round(float(r['kpi_2g3g']), 4),
              "kpi_lte": None if pd.isna(r['kpi_lte']) else round(float(r['kpi_lte']), 4)} for _, r in df.iterrows()]
-    return {"seri": seri, "referans": referans}
+    return {"seri": seri, "referans": referans, "yillar": [int(y) for y in yillar["yil"].dropna()],
+            "son_tarih": None if son_t.empty else son_t["t"].iloc[0]}
 
 
 @app.get("/kpi/gun-detay")
@@ -5188,18 +5279,20 @@ def kpi_gun_not_sil(not_id: int, token_data=Depends(rol_kontrol("yetkili"))):
 
 
 @app.get("/avb/puan-kaybi")
-def avb_puan_kaybi_ep(cluster: str = None, network: str = '2G-3G', yil: int = None, ay: int = None,
+def avb_puan_kaybi_ep(cluster: str = None, network: str = '2G-3G', yil: int = None, ay: int = None, ceyrek: int = None,
                       token_data=Depends(rol_kontrol("goruntuleyen"))):
     """AVB puan kaybının kaynağı: cluster'ın ay içinde kaybettiği günlük puanları o günün kesintilerine bağlar."""
     try:
         conn = baglanti_olustur()
+        if yil and ceyrek:
+            ay = int(ceyrek) * 3   # çeyreğin son ayı (katsayı bu ayın raporundan)
         if not yil or not ay:
             son = df_oku("SELECT MAX(tarih) AS t FROM avb_ham WHERE bolge=?", conn, params=[BOLGE])['t'].iloc[0]
             if not son:
                 conn.close()
                 return {"hata": "AVB verisi yok."}
             yil, ay = int(str(son)[:4]), int(str(son)[5:7])
-        bas = f"{yil}-{ay:02d}-01"
+        bas = f"{yil}-{(ay - 2 if ceyrek else ay):02d}-01"
         bit = f"{yil + (ay == 12)}-{(ay % 12) + 1:02d}-01"
         avb = df_oku("SELECT tarih, cluster, network, gunluk_kazanilan_puan FROM avb_ham WHERE bolge=? AND tarih>=? AND tarih<?",
                      conn, params=[BOLGE, bas, bit])
@@ -5223,6 +5316,8 @@ def avb_puan_kaybi_ep(cluster: str = None, network: str = '2G-3G', yil: int = No
         co_ay, bo_ay = ay_raporu(co), ay_raporu(bo)
         katsayi = {r['cluster']: float(r['cluster_katsayisi']) for _, r in co_ay.iterrows()} if not co_ay.empty else None
         final = float(bo_ay['aylik_final_puan'].iloc[0]) if not bo_ay.empty else None
+        if ceyrek:
+            final = None   # aylık final puan çeyreğe toplanmaz; "ne olurdu" yalnız cluster puanı için
         kayip_df = None
         if os.path.exists(CLUSTER_KAYIP):
             try:
@@ -5233,7 +5328,7 @@ def avb_puan_kaybi_ep(cluster: str = None, network: str = '2G-3G', yil: int = No
             except Exception:
                 kayip_df = None
         sonuc = _ek.avb_puan_kaybi(avb, kes, cluster, network, katsayi, final, kayip=kayip_df)
-        sonuc.update({"yil": yil, "ay": ay, "clusterlar": cluster_listesi})
+        sonuc.update({"yil": yil, "ay": None if ceyrek else ay, "ceyrek": ceyrek, "clusterlar": cluster_listesi})
         return sonuc
     except Exception as e:
         import traceback
@@ -5246,11 +5341,18 @@ def rapor_haftalik(bitis: str = None, token_data=Depends(rol_kontrol("goruntuley
     try:
         from export_motor import ozet_format_hesapla
         conn = baglanti_olustur()
-        if not bitis:
-            bitis = df_oku("SELECT MAX(tarih) AS t FROM kesintiler", conn)['t'].iloc[0]
-        b = pd.to_datetime(bitis)
-        bas = (b - pd.Timedelta(days=6)).strftime('%Y-%m-%d')
-        onceki_bas = (b - pd.Timedelta(days=13)).strftime('%Y-%m-%d')
+        # Seçilen gün hangi haftadaysa o hafta (Pazartesi–Pazar, revizedeki W numarasıyla aynı ISO hafta) raporlanır.
+        # Hafta henüz bitmediyse veri olan son güne kadar alınır; geçen hafta da aynı gün sayısıyla karşılaştırılır.
+        son_veri = df_oku("SELECT MAX(tarih) AS t FROM kesintiler", conn)['t'].iloc[0]
+        secilen = pd.to_datetime(bitis or son_veri)
+        pzt = secilen - pd.Timedelta(days=int(secilen.weekday()))
+        b = min(pzt + pd.Timedelta(days=6), pd.to_datetime(son_veri)) if son_veri else pzt + pd.Timedelta(days=6)
+        if b < pzt:
+            b = pzt + pd.Timedelta(days=6)
+        bas = pzt.strftime('%Y-%m-%d')
+        onceki_bas = (pzt - pd.Timedelta(days=7)).strftime('%Y-%m-%d')
+        onceki_bit = (b - pd.Timedelta(days=7)).strftime('%Y-%m-%d')
+        secilen_str = secilen.strftime('%Y-%m-%d')
         bitis = b.strftime('%Y-%m-%d')
         kes = df_oku("SELECT * FROM kesintiler WHERE tarih>=? AND tarih<=?", conn, params=[onceki_bas, bitis])
         kpi = df_oku("SELECT tarih, kpi_2g3g, kpi_lte FROM kpi_trafik WHERE bolge=? AND tarih>=? AND tarih<=?", conn, params=[BOLGE, bas, bitis])
@@ -5259,7 +5361,7 @@ def rapor_haftalik(bitis: str = None, token_data=Depends(rol_kontrol("goruntuley
         bo = df_oku("SELECT rapor_tarihi, network, aylik_final_puan FROM bolge_ozet WHERE bolge=?", conn, params=[BOLGE])
         conn.close()
         bu = kes[kes['tarih'] >= bas].copy()
-        once = kes[kes['tarih'] < bas]
+        once = kes[(kes['tarih'] < bas) & (kes['tarih'] <= onceki_bit)]
         for k in ('kesinti_sure_saat', 'data3g', 'data4g'):
             bu[k] = pd.to_numeric(bu[k], errors='coerce').fillna(0)
         refd = {r['metrik']: r['referans_deger'] for _, r in ref.iterrows()}
@@ -5290,7 +5392,8 @@ def rapor_haftalik(bitis: str = None, token_data=Depends(rol_kontrol("goruntuley
             x = bo[(bo['network'] == '2G-3G') & (bo['rt'] <= b + pd.Timedelta(days=1))].sort_values('rt')
             bo_son = float(x['aylik_final_puan'].iloc[-1]) if not x.empty else None
         return {
-            "baslangic": bas, "bitis": bitis, "bolge": BOLGE, "hafta": int(b.isocalendar()[1]),
+            "baslangic": bas, "bitis": bitis, "secilen": secilen_str, "bolge": BOLGE, "hafta": int(pzt.isocalendar()[1]),
+            "hafta_tam": bool((b - pzt).days == 6),
             "kesinti": int(len(bu)), "kesinti_onceki": int(len(once)),
             "ort_sure": round(float(bu['kesinti_sure_saat'].mean()), 2) if len(bu) else None,
             "ort_sure_onceki": round(float(pd.to_numeric(once['kesinti_sure_saat'], errors='coerce').mean()), 2) if len(once) else None,
@@ -5386,11 +5489,27 @@ def veri_kapsama(donem: str = None, token_data=Depends(rol_kontrol("goruntuleyen
             gunler = set(rg["gun"])
             revize_gun |= gunler
             revize_ozet.append({"yil": int(yil), "bas": min(gunler), "bit": max(gunler), "kayit": int(len(rg)), "yuklendi": ts})
+        _sezgisel_ts = {r["yuklendi"] for r in revize_ozet}
+        # Yükleme logu varsa (yeni yüklemeler) revize aralığı doğrudan dosyanın Tarih min/max'ından alınır
+        try:
+            lconn = baglanti_olustur()
+            log = df_oku("SELECT kaynak, yil, bas, bit, kayit, zaman FROM veri_yukleme_log ORDER BY id", lconn)
+            lconn.close()
+        except Exception:
+            log = pd.DataFrame(columns=["kaynak", "yil", "bas", "bit", "kayit", "zaman"])
+        for _, r in log[log["kaynak"] == "revize"].groupby("yil").tail(1).iterrows():
+            y = int(r["yil"])
+            revize_ozet = [x for x in revize_ozet if x["yil"] != y]
+            revize_ozet.append({"yil": y, "bas": r["bas"], "bit": r["bit"], "kayit": int(r["kayit"] or 0), "yuklendi": r["zaman"], "kaynak": "log"})
+            revize_gun |= {d.strftime("%Y-%m-%d") for d in pd.date_range(r["bas"], r["bit"])} & set(k["gun"])
+        log_gunluk = set(log[log["kaynak"] == "gunluk"]["bas"].dropna())
         revize_ozet.sort(key=lambda r: r["yil"])
         # günlük data: revize batch'i dışında yazılmış satırların günleri
-        rev_ts = {r["yuklendi"] for r in revize_ozet}
+        rev_ts = {r["yuklendi"] for r in revize_ozet if r.get("kaynak") != "log"} | _sezgisel_ts
         gk = k[~k["yukleme_tarihi"].isin(rev_ts)]
-        gunluk_gun = set(gk["gun"])
+        gunluk_gun = (set(gk["gun"]) | log_gunluk) & set(k["gun"])
+        # yıl bazlı kesinti adedi (önceki sistemdeki "yıl detay" bilgisi)
+        yil_adet = {str(y): int(n) for y, n in k["gun"].str[:4].value_counts().sort_index().items()}
         kayip_gun = _cluster_kayip_gunleri()
         avb_gun = set(pd.to_datetime(avb["tarih"], errors="coerce").dropna().dt.strftime("%Y-%m-%d"))
         kpi_gun = set(pd.to_datetime(kpi["tarih"], errors="coerce").dropna().dt.strftime("%Y-%m-%d"))
@@ -5414,6 +5533,7 @@ def veri_kapsama(donem: str = None, token_data=Depends(rol_kontrol("goruntuleyen
             "revize": revize_ozet, "avb_son": max(avb_gun) if avb_gun else None, "kpi_son": max(kpi_gun) if kpi_gun else None,
             "kayip_son": max(kayip_gun) if kayip_gun else None,
             "referans": (ref["t"].iloc[0] if not ref.empty else None),
+            "yil_adet": yil_adet, "son_kesinti": max(tum_kesinti_gun) if tum_kesinti_gun else None,
             "toplam_kesinti": int(len(k)), "kesinti_bas": min(tum_kesinti_gun) if tum_kesinti_gun else None,
             "kesinti_bit": max(tum_kesinti_gun) if tum_kesinti_gun else None,
             "aylar": sorted({g[:7] for g in tum_kesinti_gun | avb_gun | kpi_gun}, reverse=True)[:24],
@@ -5513,9 +5633,11 @@ def avb_ozet_kartlar(token_data=Depends(rol_kontrol("goruntuleyen"))):
 
 
 @app.get("/avb/cluster-ozet")
-def avb_cluster_ozet(network: str = "2G-3G", token_data=Depends(rol_kontrol("goruntuleyen"))):
-    """Cluster bazlı özet (yalnız okuma): bölgenin son raporundaki katsayı, gün, puan, ağırlıklı puan,
-    H1/H2 başarısı; H1/H2 gün sayıları aynı ayın Ham_Data'sından sayılır."""
+def avb_cluster_ozet(network: str = "2G-3G", yil: int = None, ay: int = None, ceyrek: int = None,
+                     token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """Cluster bazlı özet (yalnız okuma). Dönem verilmezse son rapor. Ay: o ayın son raporu.
+    Çeyrek: 3 ayın son raporlarındaki cluster puanları toplanır (katsayı çeyreğin son raporundan).
+    H1/H2 gün sayıları aynı dönemin Ham_Data'sından sayılır."""
     try:
         bolge = BOLGE.strip().upper()
         conn = baglanti_olustur()
@@ -5525,29 +5647,83 @@ def avb_cluster_ozet(network: str = "2G-3G", token_data=Depends(rol_kontrol("gor
         if co.empty:
             conn.close(); return {"bos": True}
         co["t"] = pd.to_datetime(co["rapor_tarihi"], format="%d-%m-%Y", errors="coerce")
-        son = co["t"].max()
-        co = co[co["t"] == son].copy()
-        ay = son.strftime("%Y-%m")
-        ham = df_oku("SELECT cluster, traffic_avb, hedef_1, hedef_2 FROM avb_ham WHERE network=? AND UPPER(bolge)=? AND tarih LIKE ? AND tarih <= ?",
-                     conn, params=[network, bolge, ay + "%", son.strftime("%Y-%m-%d")])
+        co["vt"] = co["t"] - pd.Timedelta(days=1)          # rapor bir önceki güne kadarki veriyi kapsar
+        bo["t"] = pd.to_datetime(bo["rapor_tarihi"], format="%d-%m-%Y", errors="coerce")
+        if not yil:
+            son = co["t"].max(); yil, ay = int((son - pd.Timedelta(days=1)).year), int((son - pd.Timedelta(days=1)).month)
+            ceyrek = None
+        aylar = [int(ceyrek) * 3 - 2, int(ceyrek) * 3 - 1, int(ceyrek) * 3] if ceyrek else [int(ay)]
+        raporlar = []
+        for a in aylar:
+            d = co[(co["vt"].dt.year == yil) & (co["vt"].dt.month == a)]
+            if not d.empty:
+                raporlar.append(d["t"].max())
+        if not raporlar:
+            conn.close(); return {"bos": True, "yil": yil, "ay": None if ceyrek else ay, "ceyrek": ceyrek}
+        sec = co[co["t"].isin(raporlar)].copy()
+        bas = f"{yil}-{aylar[0]:02d}-01"
+        son_rapor = max(raporlar)
+        bit = (son_rapor - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+        ham = df_oku("SELECT cluster, traffic_avb, hedef_1, hedef_2 FROM avb_ham WHERE network=? AND UPPER(bolge)=? AND tarih >= ? AND tarih <= ?",
+                     conn, params=[network, bolge, bas, bit])
         conn.close()
         yz = lambda x: None if x is None or str(x).strip() in ("", "nan", "None") else float(str(x).replace("%", "").replace(",", "."))
         satir = []
-        for r in co.sort_values("cluster").itertuples():
-            h = ham[ham["cluster"] == r.cluster]
+        for cl, g in sec.groupby("cluster"):
+            h = ham[ham["cluster"] == cl]
             h1 = int((h["traffic_avb"] >= h["hedef_1"]).sum()) if not h.empty else None
             h2 = int((h["traffic_avb"] >= h["hedef_2"]).sum()) if not h.empty else None
-            p = None if pd.isna(r.cluster_gerceklesen_puan) else float(r.cluster_gerceklesen_puan)
-            k = None if pd.isna(r.cluster_katsayisi) else int(r.cluster_katsayisi)
-            satir.append({"cluster": r.cluster, "katsayi": k, "gun": None if pd.isna(r.toplam_gun) else int(r.toplam_gun),
-                          "h1_gun": h1, "h2_gun": h2, "puan": p, "agirlikli": None if p is None or k is None else round(p * k, 2),
-                          "h1_basari": yz(r.hedef_1_basari), "h2_basari": yz(r.hedef_2_basari)})
-        bo["t"] = pd.to_datetime(bo["rapor_tarihi"], format="%d-%m-%Y", errors="coerce")
-        fin = bo[bo["t"] == son]["aylik_final_puan"]
-        return {"rapor": son.strftime("%Y-%m-%d"), "network": network, "satirlar": satir,
+            p = pd.to_numeric(g["cluster_gerceklesen_puan"], errors="coerce")
+            p = None if p.isna().all() else round(float(p.sum()), 2)
+            ks = g[g["t"] == g["t"].max()]["cluster_katsayisi"]
+            k = None if ks.empty or pd.isna(ks.iloc[0]) else int(ks.iloc[0])
+            gun = pd.to_numeric(g["toplam_gun"], errors="coerce").sum()
+            gun = int(gun) if gun else None
+            if len(raporlar) == 1:
+                r1 = g.iloc[0]
+                h1b, h2b = yz(r1["hedef_1_basari"]), yz(r1["hedef_2_basari"])
+            else:
+                h1b = round(h1 / gun * 100) if h1 is not None and gun else None
+                h2b = round(h2 / gun * 100) if h2 is not None and gun else None
+            satir.append({"cluster": cl, "katsayi": k, "gun": gun, "h1_gun": h1, "h2_gun": h2, "puan": p,
+                          "agirlikli": None if p is None or k is None else round(p * k, 2), "h1_basari": h1b, "h2_basari": h2b})
+        satir.sort(key=lambda x: x["cluster"])
+        fin = pd.to_numeric(bo[bo["t"].isin(raporlar)]["aylik_final_puan"], errors="coerce").dropna()
+        return {"rapor": son_rapor.strftime("%Y-%m-%d"), "network": network, "satirlar": satir, "yil": yil,
+                "ay": None if ceyrek else ay, "ceyrek": ceyrek, "ay_sayisi": len(raporlar),
                 "toplam_katsayi": sum(x["katsayi"] or 0 for x in satir),
                 "toplam_agirlikli": round(sum(x["agirlikli"] or 0 for x in satir), 2),
-                "aylik_final": None if fin.empty or pd.isna(fin.iloc[0]) else round(float(fin.iloc[0]), 2)}
+                "aylik_final": None if fin.empty else round(float(fin.sum()), 2)}
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return {"hata": str(e)}
+
+
+@app.get("/dashboard/il-karsilastirma")
+def dashboard_il_karsilastirma(yil: int = None, token_data=Depends(rol_kontrol("goruntuleyen"))):
+    """İl karşılaştırma (yalnız okuma): seçili yılın kesinti sayısı ile önceki yılın AYNI DÖNEMİ
+    (seçili yılın son kesinti gününe kadar, 1 Ocak'tan) il bazında."""
+    try:
+        yil = yil if yil is not None else _guncel_yil()
+        conn = baglanti_olustur()
+        df = df_oku("SELECT il, tarih, yil, site_id, kesinti_sure_saat FROM kesintiler WHERE yil IN (?, ?)", conn, params=(yil, yil - 1))
+        conn.close()
+        df["t"] = pd.to_datetime(df["tarih"], errors="coerce")
+        df["il"] = df["il"].fillna("").astype(str).str.strip()
+        df = df[df["il"] != ""]
+        bu = df[df["yil"] == yil]
+        if bu.empty:
+            return {"yil": yil, "iller": []}
+        son = bu["t"].max()
+        esik = son - pd.DateOffset(years=1)
+        once = df[(df["yil"] == yil - 1) & (df["t"] <= esik)]
+        b = bu.groupby("il").size(); o = once.groupby("il").size()
+        iller = []
+        for il in sorted(set(b.index) | set(o.index)):
+            n, p = int(b.get(il, 0)), int(o.get(il, 0))
+            iller.append({"il": il, "bu": n, "onceki": p, "degisim": None if not p else round((n - p) / p * 100, 1)})
+        iller.sort(key=lambda r: -r["bu"])
+        return {"yil": yil, "son": son.strftime("%Y-%m-%d"), "onceki_son": esik.strftime("%Y-%m-%d"), "iller": iller}
     except Exception as e:
         import traceback; traceback.print_exc()
         return {"hata": str(e)}

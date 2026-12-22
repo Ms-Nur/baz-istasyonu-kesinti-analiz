@@ -46,7 +46,52 @@ export default function KpiGunNot({ rol }) {
   const alanRef = useRef(null);
   const yetkili = rol === "yetkili" || rol === "admin";
 
-  useEffect(() => { authFetch("/kpi/gunluk-son?gun=45").then(r => r.json()).then(setVeri).catch(() => setVeri({ seri: [] })); }, []);
+  // Dönem: son 45 gün / ay / çeyrek (yıl seçimli). Notlar DB'de kalır; yalnız seçili dönemdekiler grafikte görünür.
+  const [donem, setDonem] = useState({ tip: "son45", yil: null, ay: null, q: null });
+  const donemAralik = () => {
+    if (donem.tip === "son45" || !donem.yil) return null;
+    const p2 = (n) => String(n).padStart(2, "0");
+    if (donem.tip === "ay") { const son = new Date(donem.yil, donem.ay, 0).getDate(); return [`${donem.yil}-${p2(donem.ay)}-01`, `${donem.yil}-${p2(donem.ay)}-${son}`]; }
+    const a1 = (donem.q - 1) * 3 + 1, a3 = a1 + 2, son = new Date(donem.yil, a3, 0).getDate();
+    return [`${donem.yil}-${p2(a1)}-01`, `${donem.yil}-${p2(a3)}-${son}`];
+  };
+  const aralik = donemAralik();
+  useEffect(() => {
+    setVeri(null); setSec(null);
+    authFetch(aralik ? `/kpi/gunluk-son?bas=${aralik[0]}&bit=${aralik[1]}` : "/kpi/gunluk-son?gun=45")
+      .then(r => r.json()).then(setVeri).catch(() => setVeri({ seri: [] }));
+  }, [donem.tip, donem.yil, donem.ay, donem.q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [sonBilgi, setSonBilgi] = useState(null); // varsayılan yıl/ay için veri olan son gün ve yıllar
+  useEffect(() => { if (veri?.son_tarih && !sonBilgi) setSonBilgi({ t: veri.son_tarih, yillar: veri.yillar || [] }); }, [veri, sonBilgi]);
+  const donemSec = (tip) => {
+    const t = sonBilgi?.t || new Date().toISOString().slice(0, 10);
+    const y = donem.yil || Number(t.slice(0, 4)), ay = donem.ay || Number(t.slice(5, 7));
+    setDonem({ tip, yil: y, ay, q: donem.q || Math.ceil(ay / 3) });
+  };
+  const donemEtiket = donem.tip === "son45" ? `son ${(veri?.seri || []).length} gün`
+    : donem.tip === "ay" ? `${AYLAR[donem.ay - 1]} ${donem.yil}` : `${donem.yil} Q${donem.q}`;
+  const secStil = { height: 32, padding: "0 8px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12.5 };
+  const donemSecici = (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <div role="group" style={{ display: "flex", padding: 3, background: "#E8ECF2", borderRadius: 9, gap: 2 }}>
+        {[["son45", "Son 45 gün"], ["ay", "Ay"], ["ceyrek", "Çeyrek"]].map(([k, l]) => (
+          <button key={k} type="button" onClick={() => (k === "son45" ? setDonem({ tip: "son45", yil: null, ay: null, q: null }) : donemSec(k))}
+            style={{ height: 30, padding: "0 12px", border: 0, borderRadius: 7, fontSize: 12.5, fontWeight: 600, cursor: "pointer", background: donem.tip === k ? "#fff" : "transparent", color: donem.tip === k ? "#0F172A" : "#556070" }}>{l}</button>))}
+      </div>
+      {donem.tip !== "son45" && (
+        <select aria-label="Yıl" value={donem.yil || ""} onChange={(e) => setDonem({ ...donem, yil: Number(e.target.value) })} style={secStil}>
+          {(sonBilgi?.yillar || [donem.yil]).map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>)}
+      {donem.tip === "ay" && (
+        <select aria-label="Ay" value={donem.ay || ""} onChange={(e) => setDonem({ ...donem, ay: Number(e.target.value) })} style={secStil}>
+          {AYLAR.map((a, i) => <option key={a} value={i + 1}>{a}</option>)}
+        </select>)}
+      {donem.tip === "ceyrek" && (
+        <select aria-label="Çeyrek" value={donem.q || ""} onChange={(e) => setDonem({ ...donem, q: Number(e.target.value) })} style={secStil}>
+          {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Q{q}</option>)}
+        </select>)}
+    </div>
+  );
   const seri = (veri?.seri || []).filter(s => s[`kpi_${tek}`] != null);
   const notlariGetir = useCallback(() => {
     if (!seri.length) return;
@@ -86,8 +131,8 @@ export default function KpiGunNot({ rol }) {
   };
   const sil = async (id) => { await authFetch(`/kpi/gun-not/${id}`, { method: "DELETE" }); notlariGetir(); };
 
-  if (!veri) return <div style={{ color: "#94A3B8", fontSize: 12 }}>Günlük veri yükleniyor...</div>;
-  if (!seri.length) return null;
+  if (!veri) return <section style={kart}>{donemSecici}<div style={{ color: "#94A3B8", fontSize: 12 }}>Günlük veri yükleniyor...</div></section>;
+  if (!seri.length) return <section style={kart}>{donemSecici}<div style={{ color: "#94A3B8", fontSize: 13 }}>Bu dönemde günlük KPI verisi yok.</div></section>;
 
   const W = 900, H = 330, L = 66, R = 16, T = 78, B = 34;
   const lo = Math.min(...degerler, refDeger ?? 100) - 0.002, hi = Math.max(...degerler, refDeger ?? 0) + 0.002;
@@ -104,8 +149,9 @@ export default function KpiGunNot({ rol }) {
     <section style={kart}>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
         <div>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{tek === "2g3g" ? "2G3G" : "LTE"} günlük gerçekleşme · son {seri.length} gün</h3>
-          <p style={{ margin: 0, fontSize: 12.5, color: "#556070" }}>Noktaya tıklayın: sağda o günün 3G / 4G data lost kırılımı açılır; kısa not ekleyip silebilirsiniz. Not kutularını sürükleyerek grafikte istediğiniz yere koyabilirsiniz; yer kaydedilir ve PNG’de de aynı görünür.</p>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{tek === "2g3g" ? "2G3G" : "LTE"} günlük gerçekleşme · {donemEtiket}</h3>
+          <p style={{ margin: 0, fontSize: 12.5, color: "#556070" }}>Noktaya tıklayın: sağda o günün 3G / 4G data lost kırılımı açılır; kısa not ekleyip silebilirsiniz. Not kutularını sürükleyerek grafikte istediğiniz yere koyabilirsiniz; yer kaydedilir ve PNG’de de aynı görünür. Notlar siz silene kadar saklanır; dönem değişince o dönemin notları görünür.</p>
+          <div style={{ marginTop: 10 }}>{donemSecici}</div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <div role="group" style={{ display: "flex", padding: 3, background: "#E8ECF2", borderRadius: 9, gap: 2 }}>

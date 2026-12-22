@@ -15,7 +15,7 @@ export default function HaftalikRapor({ onKapat }) {
   const ref = useRef(null);
   useEffect(() => {
     setV(null);
-    authFetch(`/rapor/haftalik${bitis ? `?bitis=${bitis}` : ""}`).then(r => r.json()).then(d => { setV(d); if (!bitis && d.bitis) setBitis(d.bitis); }).catch(e => setV({ hata: String(e) }));
+    authFetch(`/rapor/haftalik${bitis ? `?bitis=${bitis}` : ""}`).then(r => r.json()).then(d => { setV(d); if (!bitis && d.secilen) setBitis(d.secilen); }).catch(e => setV({ hata: String(e) }));
   }, [bitis]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const png = async () => {
@@ -45,7 +45,7 @@ export default function HaftalikRapor({ onKapat }) {
       <style>{YAZDIR_CSS}</style>
       <div onClick={e => e.stopPropagation()} style={{ width: 794, maxWidth: "100%", margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", background: "#fff", borderRadius: 10, padding: "10px 12px" }}>
-          <label style={{ fontSize: 13, fontWeight: 600, display: "flex", gap: 8, alignItems: "center" }}>Haftanın son günü
+          <label style={{ fontSize: 13, fontWeight: 600, display: "flex", gap: 8, alignItems: "center" }}>Haftadan bir gün
             <input type="date" value={bitis} onChange={e => setBitis(e.target.value)} style={{ height: 34, border: "1px solid #CBD5E1", borderRadius: 8, padding: "0 8px" }} /></label>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" onClick={png} style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", cursor: "pointer" }}>📷 PNG</button>
@@ -58,7 +58,7 @@ export default function HaftalikRapor({ onKapat }) {
             <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", borderBottom: "2px solid #0F172A", paddingBottom: 10 }}>
                 <div><div style={{ fontSize: 12, fontWeight: 700, color: "#0369A1", letterSpacing: ".06em", textTransform: "uppercase" }}>Şebeke Nabzı · haftalık rapor</div>
-                  <h1 style={{ margin: "2px 0 0", fontFamily: SG, fontSize: 24, fontWeight: 600 }}>{v.bolge} · Hafta {v.hafta} · {tr(v.baslangic).slice(0, 5)}–{tr(v.bitis)}</h1></div>
+                  <h1 style={{ margin: "2px 0 0", fontFamily: SG, fontSize: 24, fontWeight: 600 }}>{v.bolge} · Hafta {v.hafta} · {tr(v.baslangic).slice(0, 5)}–{tr(v.bitis)}{v.hafta_tam === false ? " (hafta sürüyor)" : ""}</h1></div>
                 <div style={{ textAlign: "right", fontSize: 12, color: "#556070" }}>Oluşturulma<br />{new Date().toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}</div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 8 }}>

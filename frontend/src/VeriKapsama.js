@@ -22,22 +22,58 @@ export function useVeriKapsama(yenile, aktif = true) {
 }
 
 export function VeriOzetKartlari({ veri }) {
+  const [yilAcik, setYilAcik] = useState(false);
   if (!veri || veri.hata) return null;
   const rev = (veri.revize || []).slice(-1)[0];
   const ref = veri.son_veri;
   const geride = (t) => gunFarki(t, ref);
   const durum = (t) => { const g = geride(t); return g == null ? [null] : g <= 0 ? ["Güncel", "ok"] : [`${g} gün geride`, "warn"]; };
-  const [g1, t1] = durum(veri.son_gunluk), [g3, t3] = durum(veri.avb_son), [g4, t4] = durum(veri.kpi_son);
+  const [g1, t1] = durum(veri.son_kesinti), [g3, t3] = durum(veri.avb_son), [g4, t4] = durum(veri.kpi_son);
+  const sonrasi = rev && veri.son_kesinti && veri.son_kesinti > rev.bit;
+  const yillar = Object.keys(veri.yil_adet || {}).sort();
   return (
-    <Tiles>
-      <Tile etiket="Son günlük data" deger={trTarih(veri.son_gunluk)} baglam={`O gün ${veri.son_gunluk_kayit} kesinti kaydı`} chip={g1} chipTur={t1} />
+    <>
+    <Tiles style={{ marginBottom: yilAcik ? 10 : 18 }}>
+      <Tile etiket="Kesinti verisi · son gün" deger={trTarih(veri.son_kesinti)}
+        baglam={rev ? (sonrasi ? `${trTarih(rev.bit).slice(0, 5)}'e kadar revize, sonrası günlük data` : "Tamamı revize kapsamında") : `O gün ${veri.son_gunluk_kayit} kesinti kaydı`}
+        chip={g1} chipTur={t1} />
       <Tile etiket="Revize kapsamı" deger={rev ? `${rev.bit.slice(8, 10)}.${rev.bit.slice(5, 7)}` : "—"} birim={rev ? rev.yil : ""}
-        baglam={rev ? `${trTarih(rev.bas)} – ${trTarih(rev.bit)} · ${rev.kayit.toLocaleString("tr-TR")} kayıt` : "Revize yüklenmemiş"} chip={rev ? "Revize" : null} chipTur="info" />
+        baglam={rev ? `Revize dosyasının son tarihi · ${rev.kayit.toLocaleString("tr-TR")} kayıt` : "Revize yüklenmemiş"}
+        chip={yilAcik ? "Yılları gizle" : "Yıl detayı"} chipTur="info" onClick={() => setYilAcik(!yilAcik)} aktif={yilAcik} />
       <Tile etiket="AVB raporu" deger={trTarih(veri.avb_son)} baglam={veri.avb_son ? `${AY_AD[Number(veri.avb_son.slice(5, 7)) - 1]} ay içi kümülatif` : ""} chip={g3} chipTur={t3} />
       <Tile etiket="KPI dosyası" deger={trTarih(veri.kpi_son)}
-        baglam={veri.kpi_son && veri.son_gunluk ? (gunFarki(veri.kpi_son, veri.son_gunluk) > 0 ? `Günlük data ${gunFarki(veri.kpi_son, veri.son_gunluk)} gün ileride` : "Günlük data ile aynı gün") : ""}
+        baglam={veri.kpi_son && veri.son_kesinti ? (gunFarki(veri.kpi_son, veri.son_kesinti) > 0 ? `Kesinti verisi ${gunFarki(veri.kpi_son, veri.son_kesinti)} gün ileride` : "Kesinti verisi ile aynı gün") : ""}
         chip={g4} chipTur={t4} />
     </Tiles>
+    {yilAcik && (
+      <Kart baslik="Yıl bazlı veri kapsamı" alt="Sistemdeki kesinti kaydı (revize + günlük) ve her yılın revize aralığı">
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", minWidth: 620, borderCollapse: "collapse", fontSize: 13 }}>
+            <thead><tr>
+              {["Yıl", "Kesinti kaydı", "Revize aralığı", "Revize kaydı", "Revize dışı kayıt", "Revize yüklendi"].map((h, i) => (
+                <th key={h} style={{ textAlign: i === 1 || i === 3 || i === 4 ? "right" : "left", padding: "9px 12px" }}>{h}</th>))}
+            </tr></thead>
+            <tbody>
+              {yillar.map((y) => {
+                const r = (veri.revize || []).find((x) => String(x.yil) === y);
+                const top = veri.yil_adet[y];
+                return (
+                  <tr key={y}>
+                    <td style={{ padding: "10px 12px", fontWeight: 700 }}>{y}</td>
+                    <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 600 }}>{top.toLocaleString("tr-TR")}</td>
+                    <td style={{ padding: "10px 12px" }}>{r ? `${trTarih(r.bas)} – ${trTarih(r.bit)}` : "—"}</td>
+                    <td style={{ padding: "10px 12px", textAlign: "right" }}>{r ? r.kayit.toLocaleString("tr-TR") : "—"}</td>
+                    <td style={{ padding: "10px 12px", textAlign: "right" }}>{r ? Math.max(0, top - r.kayit).toLocaleString("tr-TR") : "—"}</td>
+                    <td style={{ padding: "10px 12px", color: "#556070" }}>{r?.yuklendi ? `${r.yuklendi.slice(8, 10)}.${r.yuklendi.slice(5, 7)}.${r.yuklendi.slice(0, 4)} ${r.yuklendi.slice(11, 16)}` : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Kart>
+    )}
+    </>
   );
 }
 

@@ -111,7 +111,7 @@ function MttrMtbf({ q, png, mesgul }) {
   const v = useVeri(`/dashboard/mttr-mtbf?${q}&grup=${grup}`);
   const ref = useRef(null);
   return (
-    <Kart refEl={ref} baslik={`MTTR / MTBF · ${grup === "kok" ? "kök sebep" : "cluster"}`} alt="MTTR: ortalama onarım süresi. MTBF: aynı sahada iki kesinti arası ortalama gün (en az 2 kesintisi olan sahalar)."
+    <Kart refEl={ref} baslik={`MTTR / MTBF · ${grup === "kok" ? "kök sebep" : "cluster"}`} alt="MTTR: ortalama kesinti (onarım) süresi = kesinti başlangıcından sahanın geri gelmesine kadar geçen süre (revizedeki kesinti süresi); müdahale süresi değildir. MTBF: aynı sahada iki kesinti arası ortalama gün (en az 2 kesintisi olan sahalar)."
       sag={<><Seg secenekler={[["kok", "Kök sebep"], ["cluster", "Cluster"]]} deger={grup} onSec={setGrup} /><PngBtn onClick={() => png(ref, `MTTR_MTBF_${grup}.png`, "mttr")} mesgul={mesgul === "mttr"} /></>}>
       <Yukleniyor v={v} />
       {v?.satirlar && (
