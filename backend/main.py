@@ -901,7 +901,18 @@ async def referans_yukle(referans_dosya: UploadFile = File(...), token_data = De
             referans_dosya_kaydet_db(REFERANS_DOSYA)
         except Exception as e:
             print(f"referans_dosya_kaydet_db hatasi: {e}")
-        return {"basarili": True}
+        # Karşılıklı güncelleme: Genel Saha Backup ekranındaki düzenlemeler zaten referansa da yazılıyor.
+        # Yeni yüklenen referans artık doğru kaynak; eski ekran düzenlemeleri (override) referanstaki değeri
+        # ezmesin diye temizlenir. Böylece referansta EVET'e çevrilen saha ekranda da EVET görünür.
+        temizlenen = 0
+        try:
+            conn = baglanti_olustur(); c = conn.cursor()
+            c.execute("DELETE FROM saha_durumu_override")
+            temizlenen = int(c.rowcount or 0)
+            conn.commit(); conn.close()
+        except Exception as e:
+            print(f"saha_durumu_override temizlenemedi: {e}")
+        return {"basarili": True, "override_temizlenen": temizlenen}
     except Exception as e:
         return {"basarili": False, "hata": str(e)}
     finally:

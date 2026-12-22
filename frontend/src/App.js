@@ -685,7 +685,7 @@ function App() {
               {referansYuklemeDurum && (
                 <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 600,
                   background: referansYuklemeDurum.basarili ? "#E6F4F1" : "#FDECEC", color: referansYuklemeDurum.basarili ? "#0F766E" : "#B91C1C" }}>
-                  {referansYuklemeDurum.basarili ? "✓ Referans excel güncellendi" : `✗ Hata: ${referansYuklemeDurum.hata}`}
+                  {referansYuklemeDurum.basarili ? `✓ Referans excel güncellendi${referansYuklemeDurum.override_temizlenen ? ` · Genel Saha Backup ekranındaki ${referansYuklemeDurum.override_temizlenen} saha düzenlemesi yeni referansla eşitlendi` : ""}` : `✗ Hata: ${referansYuklemeDurum.hata}`}
                   {referansYuklemeDurum.dosyalar?.length > 0 && ` (${referansYuklemeDurum.dosyalar.join(", ")})`}
                 </div>
               )}
