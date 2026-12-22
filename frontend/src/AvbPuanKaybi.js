@@ -1,5 +1,6 @@
 // İstatistik & AVB > AVB puan kaybının kaynağı (şelale grafiği)
 // Cluster'ın ay içinde alabileceği en yüksek puandan, her düşük günün kaybını o günün kesintisine bağlar.
+import { pngTuval } from "./pngTuval";
 import { useState, useEffect, useRef } from "react";
 import { donemSorgu } from "./AvbOzet";
 
@@ -25,7 +26,7 @@ export default function AvbPuanKaybi({ network = "2G-3G", donem = null }) {
     if (!window.html2canvas) {
       await new Promise((ok, h) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"; s.onload = ok; s.onerror = h; document.body.appendChild(s); });
     }
-    const c = await window.html2canvas(ref.current, { backgroundColor: "#fff", scale: 2 });
+    const c = await pngTuval(ref.current);
     const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = `AVB_puan_kaybi_${v?.cluster}_${net}.png`; a.click();
   };
 

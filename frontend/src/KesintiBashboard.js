@@ -1,3 +1,4 @@
+import { pngTuval } from "./pngTuval";
 import { useState, useEffect, useCallback, useRef } from "react";
 import DashEk, { UstKategoriDumbbell } from "./DashEk";
 import { Tiles, Tile } from "./ui";
@@ -374,7 +375,7 @@ export default function KesintiBashboard({ rol, hedefSaha }) {
           document.body.appendChild(s);
         });
       }
-      const canvas = await window.html2canvas(el, { backgroundColor: "#ffffff", scale: 2 });
+      const canvas = await pngTuval(el);
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = url; a.download = dosyaAdi;
@@ -1768,7 +1769,7 @@ const aySecimYapIlce = async (ay) => {
     </div>
   </div>
   <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 14, display: "flex", gap: 14 }}>
-    <div ref={dagilimRef} className="koru" style={{ flex: 1 }}>
+    <div ref={dagilimRef} className="koru" style={{ flex: 1, paddingTop: 4 }}>
     <div style={{ fontSize: 12, fontWeight: 600, color: "#185FA5", marginBottom: 6 }}>Dağılım Analizi · {aktifYil} · {etkiCeyrek === "TUMU" ? "Tümü" : `Ç${etkiCeyrek}`} · 3G data lost bazlı</div>
     {!dagilimAnaliziVeri ? (
       <div style={{ color: "#94A3B8", fontSize: 12 }}>Yükleniyor...</div>

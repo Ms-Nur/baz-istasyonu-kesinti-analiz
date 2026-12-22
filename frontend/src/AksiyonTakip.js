@@ -1,3 +1,4 @@
+import { pngTuval } from "./pngTuval";
 import { Tiles, Tile } from "./ui";
 import { useState, useEffect, useRef } from "react";
 const API = "";
@@ -36,7 +37,7 @@ export default function AksiyonTakip() {
           document.body.appendChild(s);
         });
       }
-      const canvas = await window.html2canvas(aylikDagilimRef.current, { backgroundColor: "#ffffff", scale: 2 });
+      const canvas = await pngTuval(aylikDagilimRef.current);
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = url; a.download = "Aylik_Aksiyon_Dagilimi.png";

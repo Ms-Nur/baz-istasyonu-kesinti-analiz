@@ -2,6 +2,7 @@
 //  - KpiGunNot: son günlerin günlük availability'si; düşüş gününe tıklayınca 3G/4G data lost kırılımı,
 //    güne kısa not ekle/sil; notlar grafikte ve PNG çıktısında görünür.
 //  - KpiBullet: aylık medyanın hedefe göre durumu (bullet görünümü).
+import { pngTuval } from "./pngTuval";
 import { useState, useEffect, useRef, useCallback } from "react";
 
 const authFetch = (url, options = {}) => {
@@ -24,7 +25,7 @@ async function pngAl(el, ad) {
       document.body.appendChild(s);
     });
   }
-  const c = await window.html2canvas(el, { backgroundColor: "#ffffff", scale: 2 });
+  const c = await pngTuval(el);
   const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = ad; a.click();
 }
 
@@ -44,6 +45,17 @@ export default function KpiGunNot({ rol }) {
   const [surukle, setSurukle] = useState(null);  // { tarih, x0, y0, dx0, dy0 }
   const ref = useRef(null);
   const alanRef = useRef(null);
+  const [alanBoy, setAlanBoy] = useState({ w: 900, h: 330 });
+  useEffect(() => {
+    const el = alanRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(([e]) => {
+      const w = Math.round(e.contentRect.width || 900), h = Math.round(e.contentRect.height || 330);
+      setAlanBoy((o) => (o.w === w && o.h === h ? o : { w, h }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
   const yetkili = rol === "yetkili" || rol === "admin";
 
   // Dönem: son 45 gün / ay / çeyrek (yıl seçimli). Notlar DB'de kalır; yalnız seçili dönemdekiler grafikte görünür.
@@ -172,9 +184,15 @@ export default function KpiGunNot({ rol }) {
               {refDeger != null && <>
                 <rect x={L} y={Y(hi)} width={W - L - R} height={Math.max(0, Y(refDeger) - Y(hi))} fill="#0F766E" opacity=".07" />
                 <line x1={L} x2={W - R} y1={Y(refDeger)} y2={Y(refDeger)} stroke="#0F766E" strokeWidth="1.5" strokeDasharray="5 4" />
-                <text x={W - R} y={Y(refDeger) - 6} textAnchor="end" fontSize="11" fontWeight="600" fill="#0F766E">Referans {yuzde(refDeger)}</text></>}
-              {seri.map((s, i) => (i % 4 === 0 || i === seri.length - 1 || s.tarih === sec) &&
-                <text key={s.tarih} x={X(i)} y={H - 12} textAnchor="middle" fontSize="10.5" fill={s.tarih === sec ? "#0369A1" : dusuk(s[`kpi_${tek}`]) ? "#B91C1C" : "#556070"} fontWeight={s.tarih === sec || dusuk(s[`kpi_${tek}`]) ? 700 : 400}>{s.tarih.slice(8, 10)}.{s.tarih.slice(5, 7)}</text>)}
+                <text x={L + 6} y={Y(refDeger) - 6} textAnchor="start" fontSize="11" fontWeight="600" fill="#0F766E" stroke="#fff" strokeWidth="4" paintOrder="stroke" strokeLinejoin="round">Referans {yuzde(refDeger)}</text></>}
+              {seri.map((s, i) => {
+                const adim = Math.max(1, Math.ceil(seri.length / 12));
+                const si = seri.findIndex(x => x.tarih === sec);
+                const yakin = si >= 0 && i !== si && Math.abs(i - si) < Math.max(2, Math.ceil(adim * 0.7));
+                const sonYakin = i !== seri.length - 1 && seri.length - 1 - i < Math.max(2, Math.ceil(adim * 0.7));
+                return (s.tarih === sec || i === seri.length - 1 || (i % adim === 0 && !yakin && !sonYakin)) ? s : null;
+              }).map((s, i) => s &&
+                <text key={s.tarih} x={X(i)} y={H - 12} textAnchor={i === 0 ? "start" : i === seri.length - 1 ? "end" : "middle"} fontSize="10.5" fill={s.tarih === sec ? "#0369A1" : dusuk(s[`kpi_${tek}`]) ? "#B91C1C" : "#556070"} fontWeight={s.tarih === sec || dusuk(s[`kpi_${tek}`]) ? 700 : 400}>{s.tarih.slice(8, 10)}.{s.tarih.slice(5, 7)}</text>)}
               <polyline points={seri.map((s, i) => `${X(i)},${Y(s[`kpi_${tek}`])}`).join(" ")} fill="none" stroke="#EA580C" strokeWidth="2.5" strokeLinejoin="round" />
               {seri.map((s, i) => {
                 const v = s[`kpi_${tek}`], notlu = !!notMap[s.tarih], secili = s.tarih === sec, d = dusuk(v);
@@ -194,7 +212,11 @@ export default function KpiGunNot({ rol }) {
                 const px = X(i) / W * 100, py = Y(s[`kpi_${tek}`]) / H * 100;
                 const vars = { dx: (sira % 2 ? 6 : -6), dy: -(16 + (sira % 3) * 13) };
                 sira += 1;
-                const k = konum[s.tarih] || vars;
+                const k0 = konum[s.tarih] || vars;
+                // Kutu grafik alanının dışına taşmasın (ekranda ve PNG'de): yatayda yarım kutu, dikeyde kutu yüksekliği kadar sınırla
+                const yarim = 88 / alanBoy.w * 100, boy = 62 / alanBoy.h * 100;
+                const kx = Math.min(100 - yarim, Math.max(yarim, px + k0.dx)), ky = Math.min(100, Math.max(boy, py + k0.dy));
+                const k = { dx: kx - px, dy: ky - py };
                 return { s, px, py, k };
               }).filter(Boolean);
               return (

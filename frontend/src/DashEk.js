@@ -120,8 +120,8 @@ function MttrMtbf({ q, png, mesgul }) {
             <thead><tr><th style={th}>{grup === "kok" ? "Kök sebep" : "Cluster"}</th><th style={{ ...th, ...nr }}>Kesinti</th><th style={{ ...th, ...nr }}>MTTR (sa)</th><th style={{ ...th, ...nr }}>Medyan (sa)</th><th style={{ ...th, ...nr }}>MTBF (gün)</th>{grup === "kok" && <th style={th}>En kötü cluster</th>}</tr></thead>
             <tbody>{v.satirlar.map(s => (
               <tr key={s.ad}>
-                <td style={{ ...td, fontWeight: 600 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{grup === "kok" && <span style={{ width: 10, height: 10, borderRadius: 2, background: KOK_RENK[s.ad] || "#94A3B8" }} />}{s.ad}
-                  {grup === "kok" && s.ad === "Diğer" && v.diger_kapsam?.length > 0 && <span style={{ fontWeight: 400, fontSize: 11.5, color: "#556070" }}>({v.diger_kapsam.join(", ")})</span>}</span></td>
+                <td style={{ ...td, fontWeight: 600 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>{grup === "kok" && <span style={{ width: 10, height: 10, borderRadius: 2, background: KOK_RENK[s.ad] || "#94A3B8" }} />}{s.ad}</span>
+                  {grup === "kok" && s.ad === "Diğer" && v.diger_kapsam?.length > 0 && <div style={{ fontWeight: 400, fontSize: 11.5, color: "#556070", marginLeft: 18, marginTop: 2 }}>{v.diger_kapsam.join(", ")}</div>}</td>
                 <td style={{ ...td, ...nr }}>{sayi(s.adet)}</td>
                 <td style={{ ...td, ...nr, fontWeight: 700 }}>{sayi(s.mttr, 2)}</td>
                 <td style={{ ...td, ...nr }}>{sayi(s.medyan, 2)}</td>

@@ -1,3 +1,4 @@
+import { pngTuval } from "./pngTuval";
 import { useState, useEffect, useRef } from "react";
 import AvbPuanKaybi from "./AvbPuanKaybi";
 import KesintiBashboard from "./KesintiBashboard";
@@ -60,7 +61,7 @@ function App() {
           document.body.appendChild(s);
         });
       }
-      const canvas = await window.html2canvas(avbBolgeRef.current, { backgroundColor: "#ffffff", scale: 2 });
+      const canvas = await pngTuval(avbBolgeRef.current);
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = url; a.download = "Bolge_Karsilastirmasi.png";
@@ -286,7 +287,7 @@ function App() {
           document.body.appendChild(s);
         });
       }
-      const canvas = await window.html2canvas(node, { backgroundColor: "#ffffff", scale: 2 });
+      const canvas = await pngTuval(node);
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = url; a.download = "Reason_Karsilastirma.png";

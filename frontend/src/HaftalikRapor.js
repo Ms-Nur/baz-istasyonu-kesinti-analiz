@@ -1,5 +1,6 @@
 // Haftalık rapor: tek A4 sayfa (KPI, dağılım, Özet Format ilk 5, KPI düşüş günleri + notlar, en çok kesilen sahalar).
 // "Yazdır / PDF" tarayıcının yazdır penceresini açar; hedef olarak "PDF olarak kaydet" seçilir.
+import { pngTuval } from "./pngTuval";
 import { useState, useEffect, useRef } from "react";
 
 const authFetch = (url) => fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
@@ -22,7 +23,7 @@ export default function HaftalikRapor({ onKapat }) {
     if (!window.html2canvas) {
       await new Promise((ok, h) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"; s.onload = ok; s.onerror = h; document.body.appendChild(s); });
     }
-    const c = await window.html2canvas(ref.current, { backgroundColor: "#fff", scale: 2 });
+    const c = await pngTuval(ref.current);
     const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = `Haftalik_rapor_${v?.bitis}.png`; a.click();
   };
 

@@ -1,3 +1,4 @@
+import { pngTuval } from "./pngTuval";
 import { useState, useEffect, useCallback, useRef } from "react";
 import KpiGunNot, { KpiBullet } from "./KpiGunNot";
 import { BOLGE } from "./config";
@@ -999,7 +1000,7 @@ export default function KpiTrafikAvailability({ rol }) {
           document.body.appendChild(s);
         });
       }
-      const canvas = await window.html2canvas(kpiVeriRef.current, { backgroundColor: "#ffffff", scale: 2 });
+      const canvas = await pngTuval(kpiVeriRef.current);
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = url; a.download = `Veri_Ses_Trafik_Hacmi_${BOLGE}.png`;
@@ -1035,7 +1036,7 @@ export default function KpiTrafikAvailability({ rol }) {
           document.body.appendChild(s);
         });
       }
-      const canvas = await window.html2canvas(kpiGrafiklerRef.current, { backgroundColor: "#ffffff", scale: 2 });
+      const canvas = await pngTuval(kpiGrafiklerRef.current);
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = url; a.download = `KPI_Grafikler_${BOLGE}.png`;
