@@ -516,7 +516,8 @@ function SahaDurumuOzetTablosu({ yenilemeId }) {
         </div>
       </div>
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
+      <div style={{ overflowX: "auto", flex: "0 1 auto", minWidth: 0 }}>
         <table style={{ borderCollapse: "collapse", fontSize: 12, minWidth: 600 }}>
           <thead>
             <tr>
@@ -576,6 +577,8 @@ function SahaDurumuOzetTablosu({ yenilemeId }) {
             </tr>
           </tbody>
         </table>
+      </div>
+      <JenPasta satirlar={pivot.satirlar} />
       </div>
     </div>
   );
@@ -1189,6 +1192,76 @@ export default function AkuTakip({ rol, hedefSaha }) {
         </div>
       )}
       </>
+      )}
+    </div>
+  );
+}
+// Jen bağlanabilir mi? (EVET / HAYIR) oranı — Saha Durumu Özeti tablosundaki aynı filtrelerle (il / jen / saha tipi / backup)
+const JEN_RENK = { EVET: "#0F766E", HAYIR: "#B91C1C" };
+function JenPasta({ satirlar }) {
+  const top = {};
+  const ilBazli = [];
+  (satirlar || []).forEach(il => {
+    const ilSay = {};
+    il.jenSatirlari.forEach(j => {
+      const k = String(j.jenLabel || "(Boş)").toLocaleUpperCase("tr");
+      top[k] = (top[k] || 0) + j.toplam;
+      ilSay[k] = (ilSay[k] || 0) + j.toplam;
+    });
+    ilBazli.push({ il: il.ilLabel, say: ilSay, toplam: il.ilToplam });
+  });
+  const dilimler = Object.entries(top).filter(([, v]) => v > 0).sort((a, b) => (a[0] === "EVET" ? -1 : b[0] === "EVET" ? 1 : b[1] - a[1]));
+  const toplam = dilimler.reduce((a, [, v]) => a + v, 0);
+  if (!toplam) return null;
+  const R = 70, r = 44, C = 90;
+  let aci = -Math.PI / 2;
+  const yay = (a0, a1) => {
+    const b = a1 - a0 > Math.PI ? 1 : 0;
+    const p = (rad, a) => `${C + rad * Math.cos(a)},${C + rad * Math.sin(a)}`;
+    return `M${p(R, a0)} A${R},${R} 0 ${b} 1 ${p(R, a1)} L${p(r, a1)} A${r},${r} 0 ${b} 0 ${p(r, a0)} Z`;
+  };
+  const renk = (k, i) => JEN_RENK[k] || ["#94A3B8", "#64748B", "#CBD5E1"][i % 3];
+  const yz = (v, t) => (t ? `%${Math.round((v / t) * 100)}` : "—");
+  const evet = top.EVET || 0;
+  const dilimYollari = dilimler.map(([k, v], i) => { const a0 = aci; aci += (v / toplam) * Math.PI * 2; return { k, v, i, d: yay(a0, aci) }; });
+  return (
+    <div style={{ flex: "1 1 300px", minWidth: 280, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: "#1E293B" }}>Jen bağlanabilir mi? <span style={{ fontWeight: 400, fontSize: 11.5, color: "#556070" }}>· tablodaki filtrelerle</span></div>
+      <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
+        <svg viewBox="0 0 180 180" width="180" height="180" role="img" aria-label={`Jen bağlanabilir oranı: EVET ${yz(evet, toplam)}`}>
+          {dilimler.length === 1
+            ? <circle cx={C} cy={C} r={(R + r) / 2} fill="none" stroke={renk(dilimler[0][0], 0)} strokeWidth={R - r} />
+            : dilimYollari.map(({ k, v, i, d }) => <path key={k} d={d} fill={renk(k, i)} stroke="#fff" strokeWidth="2"><title>{`${k}: ${v} saha (${yz(v, toplam)})`}</title></path>)}
+          <text x={C} y={C - 4} textAnchor="middle" fontSize="22" fontWeight="700" fill="#0F172A">{yz(evet, toplam)}</text>
+          <text x={C} y={C + 15} textAnchor="middle" fontSize="11" fill="#556070">jen bağlanabilir</text>
+        </svg>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13 }}>
+          {dilimler.map(([k, v], i) => (
+            <div key={k} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ width: 12, height: 12, borderRadius: 3, background: renk(k, i) }} />
+              <span style={{ fontWeight: 600, minWidth: 56 }}>{k}</span>
+              <span style={{ fontVariantNumeric: "tabular-nums" }}>{v} saha</span>
+              <span style={{ color: "#556070", fontWeight: 600 }}>{yz(v, toplam)}</span>
+            </div>))}
+          <div style={{ fontSize: 12, color: "#556070", borderTop: "1px solid #EEF2F6", paddingTop: 6 }}>Toplam {toplam} saha</div>
+        </div>
+      </div>
+      {ilBazli.length > 1 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, color: "#556070", textTransform: "uppercase", letterSpacing: ".04em" }}>İl bazında</div>
+          {ilBazli.map(x => {
+            const e = x.say.EVET || 0, h = x.say.HAYIR || 0, d = x.toplam - e - h;
+            return (
+              <div key={x.il} style={{ display: "grid", gridTemplateColumns: "48px 1fr auto", gap: 10, alignItems: "center", fontSize: 12 }} title={`${x.il}: EVET ${e} · HAYIR ${h}${d ? ` · diğer ${d}` : ""}`}>
+                <span style={{ fontWeight: 600 }}>{x.il}</span>
+                <span style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", background: "#EEF2F6" }}>
+                  <span style={{ width: `${(e / (x.toplam || 1)) * 100}%`, background: JEN_RENK.EVET }} />
+                  <span style={{ width: `${(h / (x.toplam || 1)) * 100}%`, background: JEN_RENK.HAYIR }} />
+                </span>
+                <span style={{ textAlign: "right", color: "#334155", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{yz(e, x.toplam)} evet · {x.toplam} saha</span>
+              </div>);
+          })}
+        </div>
       )}
     </div>
   );
