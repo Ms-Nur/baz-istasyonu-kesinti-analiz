@@ -183,7 +183,11 @@ def saha_mtbf(df: pd.DataFrame, site_id: str):
 KULLANILABILIR = float(os.getenv("AKU_KULLANILABILIR", "0.8"))  # kullanılabilir kapasite oranı (DoD); ortam değişkeniyle değiştirilebilir
 SAGLIK_ESIK = 0.6             # gerçekleşen / teorik bunun altındaysa akü değişimi
 PAY_DK = 30                   # ihtiyaç backup'a eklenen güvenlik payı
-IHTIYAC_PENCERE_AY = int(os.environ.get('IHTIYAC_PENCERE_AY', '12'))  # ihtiyaç medyanı yalnız son N ayın kesintilerinden
+IHTIYAC_PENCERE_AY = int(os.environ.get('IHTIYAC_PENCERE_AY', '12'))  # ihtiyaç yalnız son N ayın olaylarından
+HEDEF_KRITIK = float(os.environ.get('IHTIYAC_HEDEF_KRITIK', '0.95'))   # SPOF / yüksek gelirli saha: olayların %95'i karşılansın
+HEDEF_NORMAL = float(os.environ.get('IHTIYAC_HEDEF_NORMAL', '0.90'))   # diğer sahalar: %90
+YUKSEK_GELIR = float(os.environ.get('IHTIYAC_YUKSEK_GELIR', '5000000'))  # bu gelirin üstü "yüksek gelir"
+AZ_OLAY = 2                   # son 12 ayda bu sayı veya altı olay: ortalama + 'Uyarı'
 MODUL_AH = 100                # kapasite artırımı 100 Ah modüllere yuvarlanır
 JEN_AH = 400                  # eksik kapasite bunun üstündeyse jeneratör
 
@@ -224,20 +228,73 @@ def _sure_dk(bas, bit):
     return f + 1440 if f < 0 else f
 
 
+def _saat_dk(v):
+    """'21:54' / '21:54:00' / '0:00:00' → dakika (gün içi); okunamazsa None."""
+    try:
+        p = str(v).strip().split(':')
+        return int(p[0]) * 60 + int(p[1])
+    except Exception:
+        return None
+
+
+def enerji_olaylarini_birlestir(d: pd.DataFrame) -> pd.DataFrame:
+    """Gün devreden enerji kesintisi revizede iki (veya daha fazla) satır olarak gelir: 1. gün kesinti 23:59'da
+    biter, ertesi gün 00:00'da başlayan satıra aynı backup tekrar yazılır. Bu satırlar TEK olay sayılır:
+    backup ilk günün backup'ı, kesik süre günlerin toplamıdır. (Aynı sahada ertesi gün 00:00 başlangıçlı satır
+    ve önceki gün 23:59 bitişli satır varsa birleşir.)"""
+    if d.empty:
+        return d.assign(gun_sayisi=1)
+    d = d.sort_values(['site_id', 'tarih_dt']).copy()
+    bas_dk = d['kesinti_baslangic'].map(_saat_dk) if 'kesinti_baslangic' in d else pd.Series(None, index=d.index)
+    bit_dk = d['kesinti_bitis'].map(_saat_dk) if 'kesinti_bitis' in d else pd.Series(None, index=d.index)
+    onceki_site = d['site_id'].shift(1)
+    onceki_t = d['tarih_dt'].shift(1)
+    onceki_bit = bit_dk.shift(1)
+    devam = (d['site_id'] == onceki_site) & ((d['tarih_dt'] - onceki_t).dt.days == 1) & (bas_dk == 0) & (onceki_bit >= 23 * 60 + 59)
+    d['olay_no'] = (~devam).cumsum()
+    g = d.groupby('olay_no', sort=False)
+    out = g.agg(site_id=('site_id', 'first'), tarih=('tarih', 'first'), tarih_dt=('tarih_dt', 'first'),
+                il=('il', 'first'), ilce=('ilce', 'first'), bkp=('bkp', 'first'), sure_dk=('sure_dk', 'sum'),
+                gun_sayisi=('site_id', 'size'), son_tarih_dt=('tarih_dt', 'last'))
+    for k in ('spof', 'gelir'):
+        if k in d:
+            out[k] = g[k].first()
+    out['donus'] = out['bkp'] + out['sure_dk']
+    return out.reset_index(drop=True)
+
+
+def _agirlikli_yuzdelik(degerler, agirliklar, q):
+    """Ağırlıklı yüzdelik (q: 0–1). Değerler küçükten büyüğe dizilir, birikimli ağırlık q'ya ulaştığı değer alınır."""
+    v = pd.Series(degerler, dtype=float).reset_index(drop=True)
+    w = pd.Series(agirliklar, dtype=float).reset_index(drop=True)
+    sira = v.sort_values().index
+    v, w = v[sira].values, w[sira].values
+    bir = w.cumsum() / w.sum()
+    i = int((bir >= q).argmax())
+    return float(v[i])
+
+
 def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict:
+    """Backup ihtiyaç analizi.
+    Şebeke dönüş süresi (olay) = backup + sahanın kesik kaldığı süre; gün devreden kesinti tek olay.
+    İhtiyaç = son 12 ayın olaylarında ağırlıklı yüzdelik: SPOF / yüksek gelirli sahada %95, diğerlerinde %90.
+      Ağırlık: 6–12 ay önce 1, son 6 ay 2, sahanın son kesintisinden geriye 3 ay 3.
+    Son 12 ayda 2 veya daha az olay: son olay son 1 ay içindeyse ihtiyaç = olayların ortalaması ve öneri 'Uyarı'
+      (kritik öncelik verilmez); değilse hesaba katılmaz.
+    Gerçek dayanım = akünün bittiği son 3 olayın backup ortalaması; eğilim önceki olaylarla karşılaştırılır."""
     d = kes[aku_enerji_maskesi(kes)].copy()
     # Backup 00:00 (akü hiç dayanmadı) sayılır; boş backup'lı kayıt (olmaması gerekir) hesaba girmez
     d['bkp'] = d['backup'].map(backup_dakika)
     d = d[d['bkp'].notna()].copy()
     d['sure_dk'] = pd.to_numeric(d['kesinti_sure_saat'], errors='coerce').fillna(0) * 60
-    # Şebeke dönüş süresi = backup + sahanın kesik kaldığı süre (her kayıtta ikisi de var;
-    # geçmiş verilerde mains bitiş saati olmadığı için mains saatleri kullanılmaz)
-    d['donus'] = d['bkp'] + d['sure_dk']
     d['tarih_dt'] = pd.to_datetime(d['tarih'], errors='coerce')
-    d = d.sort_values('tarih_dt')
+    d = d[d['tarih_dt'].notna()]
     if il:
         d = d[d['il'] == il]
         yuk = yuk[yuk['sehir'] == il]
+    ham_satir = int(len(d))
+    d = enerji_olaylarini_birlestir(d)          # gün devri birleşik olaylar
+    d = d.sort_values('tarih_dt')
 
     # --- yoğunluk matrisi: backup × açık (olay sayısı) ---
     bb = [0, 30, 60, 90, 120, 180, 10 ** 7]
@@ -250,41 +307,61 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
     egri = [{'ek_dk': x, 'pay': round(float((d['sure_dk'] <= x).mean() * 100), 1) if len(d) else 0}
             for x in range(0, 241, 30)]
 
-    # --- saha bazlı ---
-    son3 = d.groupby('site_id')['bkp'].apply(lambda s: s.tail(3).mean())
-    n = d.groupby('site_id').size()
-    # İhtiyaç (şebeke dönüş süresi) yalnız son N ayın olaylarından: eski dönemlerin (farklı şebeke/akü koşulları)
-    # uzun süreleri medyanı şişirmesin. 12 ay = her mevsim bir kez temsil edilir.
+    # --- pencere ve ağırlıklar ---
     son_t = d['tarih_dt'].max()
-    dp = d[d['tarih_dt'] >= son_t - pd.DateOffset(months=IHTIYAC_PENCERE_AY)] if pd.notna(son_t) else d
-    med_s = dp.groupby('site_id')['donus'].median()
-    n_p = dp.groupby('site_id').size()
-    med_i = dp.groupby('ilce')['donus'].median()
-    med_tum = d.groupby('site_id')['donus'].median()
-    son_donus = d.groupby('site_id')['donus'].last()
-    ilce = d.groupby('site_id')['ilce'].agg(lambda s: s.mode().iat[0] if not s.mode().empty else '')
-    satirlar, sayac = [], {'Akü değişimi': 0, 'Kapasite artırımı': 0, 'Jeneratör': 0, 'İzle': 0, 'Yeterli': 0}
-    saglik_list = []
+    p = d[d['tarih_dt'] >= son_t - pd.DateOffset(months=IHTIYAC_PENCERE_AY)].copy() if pd.notna(son_t) else d.copy()
+    site_son = p.groupby('site_id')['tarih_dt'].transform('max')
+    p['agirlik'] = 1.0
+    p.loc[p['tarih_dt'] >= son_t - pd.DateOffset(months=6), 'agirlik'] = 2.0
+    p.loc[p['tarih_dt'] >= site_son - pd.DateOffset(months=3), 'agirlik'] = 3.0
+
+    # --- gerçek dayanım (tüm olaylar): son 3 olay ortalaması + eğilim ---
+    son3 = d.groupby('site_id')['bkp'].apply(lambda s: s.tail(3).mean())
+    onceki = d.groupby('site_id')['bkp'].apply(lambda s: s.iloc[:-3].tail(6).mean() if len(s) > 3 else float('nan'))
+    n_tum = d.groupby('site_id').size()
+
+    def kritik_mi(g):
+        spof = pd.to_numeric(g['spof'], errors='coerce').max() if 'spof' in g else None
+        gelir = pd.to_numeric(g['gelir'], errors='coerce').max() if 'gelir' in g else None
+        return bool((spof is not None and pd.notna(spof) and spof > 0) or (gelir is not None and pd.notna(gelir) and gelir > YUKSEK_GELIR))
+
+    satirlar = []
+    sayac = {'Akü değişimi': 0, 'Kapasite artırımı': 0, 'Jeneratör': 0, 'Uyarı': 0, 'İzle': 0, 'Yeterli': 0}
+    saglik_list, dislanan = [], 0
+    pg = dict(tuple(p.groupby('site_id')))
     for _, y in yuk.iterrows():
         sid = y['site_id']
         if sid not in son3.index or not (y['yuk_akim'] and y['yuk_akim'] > 0) or not (y['aku_kapasite'] and y['aku_kapasite'] > 0):
             continue
+        g = pg.get(sid)
+        np_ = 0 if g is None else int(len(g))
+        if np_ == 0:
+            dislanan += 1
+            continue
+        kritik = kritik_mi(g)
+        hedef = HEDEF_KRITIK if kritik else HEDEF_NORMAL
+        az_olay = np_ <= AZ_OLAY
+        if az_olay:
+            if g['tarih_dt'].max() < son_t - pd.DateOffset(months=1):
+                dislanan += 1
+                continue
+            ihtiyac = float(g['donus'].mean())
+            dayanak = f'Az olay ({np_}) · son 1 ayda kesinti var · ortalama'
+        else:
+            ihtiyac = _agirlikli_yuzdelik(g['donus'], g['agirlik'], hedef)
+            dayanak = f'P{round(hedef * 100)} · son {IHTIYAC_PENCERE_AY} ay {np_} olay (ağırlıklı)'
         teorik = y['aku_kapasite'] * KULLANILABILIR / y['yuk_akim'] * 60
         gercek = float(son3[sid])
-        np_ = int(n_p.get(sid, 0))
-        if np_ >= 3:
-            ihtiyac_baz, dayanak = med_s.get(sid), f'Saha medyanı · son {IHTIYAC_PENCERE_AY} ay {np_} olay'
-        else:
-            ihtiyac_baz, dayanak = med_i.get(ilce.get(sid)), f'İlçe medyanı · sahada son {IHTIYAC_PENCERE_AY} ayda {np_} olay'
-            if ihtiyac_baz is None or pd.isna(ihtiyac_baz):
-                ihtiyac_baz, dayanak = med_tum.get(sid), f'Saha medyanı · tüm dönem {int(n.get(sid, 0))} olay'
-        if ihtiyac_baz is None or pd.isna(ihtiyac_baz):
-            continue
-        ihtiyac = float(ihtiyac_baz) + PAY_DK
         saglik = gercek / teorik if teorik else 0
+        onc = onceki.get(sid)
+        egilim = None if onc is None or pd.isna(onc) or onc <= 0 else ('düşüyor' if gercek < onc * 0.8 else 'artıyor' if gercek > onc * 1.2 else 'sabit')
         eksik_dk = max(0.0, ihtiyac - teorik)
         eksik_ah = math.ceil(eksik_dk / 60 * y['yuk_akim'] / KULLANILABILIR / MODUL_AH) * MODUL_AH if eksik_dk else 0
-        if saglik < SAGLIK_ESIK:
+        if az_olay:
+            oneri = 'Uyarı'
+            detay = (f'Veri az ({np_} olay): akü sağlığı %{round(saglik * 100)}'
+                     + (f', ortalama dönüşe göre +{eksik_ah} Ah gerekebilir' if eksik_ah else '') + '; sahada kontrol edilsin')
+        elif saglik < SAGLIK_ESIK:
             oneri = 'Akü değişimi'
             detay = f'Akü değişimi{f" + {eksik_ah} Ah" if eksik_ah else ""} (sağlık %{round(saglik * 100)})'
         elif eksik_dk > 0:
@@ -295,27 +372,32 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
             oneri, detay = 'İzle', 'Kapasite yeterli, sağlık düşüyor; 3 ay sonra tekrar bak'
         else:
             oneri, detay = 'Yeterli', 'Gerek yok'
+        if egilim == 'düşüyor' and oneri in ('İzle', 'Yeterli'):
+            detay += ' · backup düşüş eğiliminde'
         sayac[oneri] += 1
         saglik_list.append(saglik)
         satirlar.append({'site_id': sid, 'il': y['sehir'], 'model': y['model'], 'yuk_akim': round(float(y['yuk_akim']), 1),
                          'aku_kapasite': int(y['aku_kapasite']), 'teorik': round(teorik), 'gercek': round(gercek),
                          'saglik': round(saglik * 100), 'ihtiyac': round(ihtiyac),
                          'ek_sure': round(max(0.0, ihtiyac - gercek)) if oneri == 'Akü değişimi' else round(eksik_dk),
-                         'eksik_ah': int(eksik_ah), 'oneri': oneri, 'detay': detay, 'olay': int(n.get(sid, 0)),
-                         'olay_pencere': np_, 'dayanak': dayanak, 'donus_medyan': round(float(ihtiyac_baz)),
-                         'son_donus': None if pd.isna(son_donus.get(sid)) else round(float(son_donus.get(sid)))})
-    oncelik = {'Jeneratör': 0, 'Akü değişimi': 1, 'Kapasite artırımı': 2, 'İzle': 3, 'Yeterli': 4}
-    satirlar.sort(key=lambda r: (oncelik[r['oneri']], -r['ek_sure']))
+                         'eksik_ah': int(eksik_ah), 'oneri': oneri, 'detay': detay, 'olay': int(n_tum.get(sid, 0)),
+                         'olay_pencere': np_, 'dayanak': dayanak, 'kritik': kritik, 'hedef': round(hedef * 100),
+                         'egilim': egilim, 'son_donus': round(float(g['donus'].iloc[-1])),
+                         'gun_devri': int((g['gun_sayisi'] > 1).sum())})
+    oncelik = {'Jeneratör': 0, 'Akü değişimi': 1, 'Kapasite artırımı': 2, 'Uyarı': 3, 'İzle': 4, 'Yeterli': 5}
+    satirlar.sort(key=lambda r: (oncelik[r['oneri']], not r['kritik'], -r['ek_sure']))
     return {'satirlar': satirlar, 'sayac': sayac,
             'medyan_saglik': round(float(pd.Series(saglik_list).median() * 100)) if saglik_list else None,
             'matris': {'backup': bl, 'acik': al, 'degerler': M.values.tolist(), 'olay': int(len(d))},
-            'egri': egri,
-            'parametre': {'kullanilabilir': KULLANILABILIR, 'saglik_esik': SAGLIK_ESIK, 'pay_dk': PAY_DK, 'pencere_ay': IHTIYAC_PENCERE_AY,
-                          'modul_ah': MODUL_AH, 'jen_ah': JEN_AH},
+            'egri': egri, 'dislanan': dislanan,
+            'birlesen': ham_satir - int(len(d)),
+            'parametre': {'kullanilabilir': KULLANILABILIR, 'saglik_esik': SAGLIK_ESIK, 'pay_dk': 0,
+                          'pencere_ay': IHTIYAC_PENCERE_AY, 'hedef_kritik': round(HEDEF_KRITIK * 100),
+                          'hedef_normal': round(HEDEF_NORMAL * 100), 'az_olay': AZ_OLAY,
+                          'yuksek_gelir': YUKSEK_GELIR, 'modul_ah': MODUL_AH, 'jen_ah': JEN_AH},
             'yuklu_saha': int(len(yuk))}
 
 
-# ---------------------------------------------------------------- AVB: puan kaybının kaynağı
 def avb_puan_kaybi(avb: pd.DataFrame, kes: pd.DataFrame, cluster: str, network: str, katsayi: dict = None,
                    bolge_final: float = None, en_fazla: int = 8, kayip: pd.DataFrame = None) -> dict:
     """Bir cluster'ın ay içindeki her gününde, alınabilecek en yüksek günlük puana göre kaybedilen puanı

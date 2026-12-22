@@ -14,6 +14,7 @@ const ONERI = {
   "Jeneratör": { fg: "#7F1D1D", bg: "#FDECEC" },
   "Akü değişimi": { fg: "#B91C1C", bg: "#FDECEC" },
   "Kapasite artırımı": { fg: "#B45309", bg: "#FEF3E2" },
+  "Uyarı": { fg: "#92400E", bg: "#FEF9C3" },
   "İzle": { fg: "#1D4ED8", bg: "#E8EFFD" },
   "Yeterli": { fg: "#0F766E", bg: "#E6F4F1" },
 };
@@ -139,8 +140,8 @@ export default function BackupIhtiyac({ rol }) {
   const sy = veri?.sayac || {};
 
   const excelIndir = () => {
-    const bas = ["Saha", "İl", "Model", "Yük (A)", "Kapasite (Ah)", "Teorik (dk)", "Gerçekleşen (dk)", "Sağlık %", "İhtiyaç (dk)", "İhtiyaç dayanağı", "Dönüş medyanı (dk)", "Son kesintide dönüş (dk)", "Gereken ek süre (dk)", "Eksik Ah", "Öneri", "Detay"];
-    const csv = [bas, ...satirlar.map(s => [s.site_id, s.il, s.model, s.yuk_akim, s.aku_kapasite, s.teorik, s.gercek, s.saglik, s.ihtiyac, s.dayanak, s.donus_medyan, s.son_donus, s.ek_sure, s.eksik_ah, s.oneri, s.detay])]
+    const bas = ["Saha", "İl", "Model", "Yük (A)", "Kapasite (Ah)", "Teorik (dk)", "Gerçekleşen (dk)", "Sağlık %", "İhtiyaç (dk)", "İhtiyaç dayanağı", "Kritik (SPOF/yüksek gelir)", "Backup eğilimi", "Son olayda dönüş (dk)", "Gereken ek süre (dk)", "Eksik Ah", "Öneri", "Detay"];
+    const csv = [bas, ...satirlar.map(s => [s.site_id, s.il, s.model, s.yuk_akim, s.aku_kapasite, s.teorik, s.gercek, s.saglik, s.ihtiyac, s.dayanak, s.kritik ? "Evet" : "Hayır", s.egilim || "", s.son_donus, s.ek_sure, s.eksik_ah, s.oneri, s.detay])]
       .map(r => r.map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
@@ -178,6 +179,7 @@ export default function BackupIhtiyac({ rol }) {
             <Kutucuk etiket="Akü değişimi" deger={sayi(sy["Akü değişimi"])} birim="saha" alt={`Sağlık %${Math.round(p.saglik_esik * 100)} altı`} renk="#B91C1C" />
             <Kutucuk etiket="Kapasite artırımı" deger={sayi(sy["Kapasite artırımı"])} birim="saha" alt="Teorik backup ihtiyacın altında" renk="#B45309" />
             <Kutucuk etiket="Jeneratör" deger={sayi(sy["Jeneratör"])} birim="saha" alt={`Eksik > ${p.jen_ah} Ah`} renk="#7F1D1D" />
+            <Kutucuk etiket="Uyarı (az olay)" deger={sayi(sy["Uyarı"])} birim="saha" alt={`Son ${p.pencere_ay || 12} ayda ≤${p.az_olay || 2} olay, son 1 ayda kesinti var`} renk="#92400E" />
             <Kutucuk etiket="İzle" deger={sayi(sy["İzle"])} birim="saha" alt="Kapasite yeterli, gerçekleşen ihtiyacın altında" renk="#1D4ED8" />
             <Kutucuk etiket="Yeterli" deger={sayi(sy["Yeterli"])} birim="saha" alt="Gerçekleşen backup ihtiyacı karşılıyor" renk="#0F766E" />
             <Kutucuk etiket="Medyan akü sağlığı" deger={veri.medyan_saglik != null ? `%${veri.medyan_saglik}` : "—"} alt="Gerçekleşen ÷ teorik" />
@@ -197,17 +199,17 @@ export default function BackupIhtiyac({ rol }) {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 10, fontSize: 12.5, lineHeight: 1.5 }}>
               {[["Gitmesi gereken (teorik)", `Akü kapasitesi (Ah) × ${String(p.kullanilabilir).replace(".", ",")} ÷ yük akımı (A) × 60. Ah ÷ A = saat; × 60 dakikaya çevirir. ${String(p.kullanilabilir).replace(".", ",")}: akü tamamen boşaltılamaz (düşük gerilim kesmesi, sıcaklık, yaşlanma), kullanılabilir kapasite ~%${Math.round(p.kullanilabilir * 100)}.`],
-                ["Gerçekleşen", "Son 3 enerji kesintisinin backup ortalaması (Akü Takip kuralı)"],
-                ["İhtiyaç", `Şebeke dönüş süresi = backup + sahanın kesik kaldığı süre. Yalnız son ${p.pencere_ay || 12} ayın olayları: sahanın medyanı (bu dönemde 3’ten az olayda ilçe medyanı) + ${p.pay_dk} dk pay. Eski dönemlerin uzun süreleri ihtiyacı şişirmez; 12 ay her mevsimi bir kez kapsar.`],
+                ["Gerçekleşen (akünün gerçek dayanımı)", "Akünün bittiği son 3 olayın backup ortalaması; önceki olaylara göre %20’den fazla düşüşse “düşüş eğilimi” yazar"],
+                ["İhtiyaç", `Olay = backup + sahanın kesik kaldığı süre; gün devreden kesinti (23:59 → ertesi gün 00:00) tek olay. Son ${p.pencere_ay || 12} ayın olaylarında ağırlıklı yüzdelik: SPOF veya gelir > ${sayi((p.yuksek_gelir || 5000000) / 1e6)} M sahada P${p.hedef_kritik || 95}, diğerlerinde P${p.hedef_normal || 90} (olayların bu kadarı karşılansın). Ağırlık: son 6 ay ×2, sahanın son kesintisinden geriye 3 ay ×3, diğer ×1. Son 12 ayda ≤${p.az_olay || 2} olay: son 1 ayda kesinti varsa ortalama alınır ve “Uyarı” olur, yoksa hesaba girmez.`],
                 ["Akü sağlığı", `Gerçekleşen ÷ teorik. %${Math.round(p.saglik_esik * 100)} altı → önce akü değişimi`]].map(([a, b]) => (
                 <div key={a} style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 10 }}><b style={{ color: "#0369A1" }}>{a}</b><br />{b}</div>
               ))}
             </div>
             <p style={{ ...alt, color: "#334155" }}>
-              <b>Öneri kuralı:</b> sağlık &lt; %{Math.round(p.saglik_esik * 100)} → <b>akü değişimi</b> · teorik &lt; ihtiyaç → <b>kapasite artırımı</b> (eksik Ah = ek süre ÷ 60 × A ÷ {String(p.kullanilabilir).replace(".", ",")}, {p.modul_ah} Ah modüle yuvarlanır) · eksik &gt; {p.jen_ah} Ah → <b>jeneratör</b> · teorik yeterli ama gerçekleşen düşük → <b>izle</b>.
+              <b>Öneri kuralı:</b> az olaylı saha → <b>uyarı</b> (kritik öncelik verilmez) · sağlık &lt; %{Math.round(p.saglik_esik * 100)} → <b>akü değişimi</b> · teorik &lt; ihtiyaç → <b>kapasite artırımı</b> (eksik Ah = ek süre ÷ 60 × A ÷ {String(p.kullanilabilir).replace(".", ",")}, {p.modul_ah} Ah modüle yuvarlanır) · eksik &gt; {p.jen_ah} Ah → <b>jeneratör</b> · teorik yeterli ama gerçekleşen düşük → <b>izle</b>.
             </p>
             <div role="group" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {["Tümü", "Akü değişimi", "Kapasite artırımı", "Jeneratör", "İzle", "Yeterli"].map(f => (
+              {["Tümü", "Akü değişimi", "Kapasite artırımı", "Jeneratör", "Uyarı", "İzle", "Yeterli"].map(f => (
                 <button key={f} type="button" onClick={() => { setFiltre(f); setGoster(50); }}
                   style={{ height: 32, padding: "0 12px", borderRadius: 999, border: `1px solid ${filtre === f ? "#0369A1" : "#CBD5E1"}`, background: filtre === f ? "#0369A1" : "#fff", color: filtre === f ? "#fff" : "#334155", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>
                   {f}{f !== "Tümü" && sy[f] != null ? ` (${sy[f]})` : ""}
@@ -235,9 +237,11 @@ export default function BackupIhtiyac({ rol }) {
                       <td style={{ ...td, ...n }}>{sayi(s.teorik)}</td>
                       <td style={{ ...td, ...n, fontWeight: 700 }}>{sayi(s.gercek)}</td>
                       <td style={{ ...td, ...n, fontWeight: 700, color: s.saglik < 60 ? "#B91C1C" : s.saglik < 80 ? "#B45309" : "#0F766E" }}>%{s.saglik}</td>
-                      <td style={{ ...td, ...n }} title={`${s.dayanak || ""} · dönüş medyanı ${s.donus_medyan ?? "—"} dk + ${p.pay_dk} dk pay · son kesintide dönüş ${s.son_donus ?? "—"} dk`}>
+                      <td style={{ ...td, ...n }} title={`${s.dayanak || ""} · son olayda dönüş ${s.son_donus ?? "—"} dk${s.gun_devri ? ` · ${s.gun_devri} gün devreden olay tek sayıldı` : ""}${s.egilim ? ` · backup eğilimi: ${s.egilim}` : ""}`}>
                         {sayi(s.ihtiyac)}
-                        {s.dayanak && <div style={{ fontSize: 10.5, color: "#556070", fontWeight: 400, whiteSpace: "nowrap" }}>{s.dayanak.startsWith("İlçe") ? "ilçe medyanı" : `saha · ${s.olay_pencere} olay`}</div>}
+                        <div style={{ fontSize: 10.5, color: "#556070", fontWeight: 400, whiteSpace: "nowrap" }}>
+                          {s.oneri === "Uyarı" ? `ort. · ${s.olay_pencere} olay` : `P${s.hedef} · ${s.olay_pencere} olay`}{s.kritik ? " · kritik" : ""}
+                        </div>
                       </td>
                       <td style={{ ...td, ...n, fontWeight: 700 }}>{s.ek_sure ? `+${sayi(s.ek_sure)} dk` : "—"}</td>
                       <td style={td}><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><Etiket ad={s.oneri} /><span style={{ fontSize: 12, color: "#334155" }}>{s.detay}</span></div></td>
@@ -247,7 +251,7 @@ export default function BackupIhtiyac({ rol }) {
               </table>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: "#556070" }}>
-              <span>{sayi(Math.min(goster, satirlar.length))} / {sayi(satirlar.length)} saha</span>
+              <span>{sayi(Math.min(goster, satirlar.length))} / {sayi(satirlar.length)} saha{veri.dislanan ? ` · ${sayi(veri.dislanan)} saha son ${p.pencere_ay || 12} ayda ≤${p.az_olay || 2} olay ve son 1 ayda kesinti olmadığı için hesaba katılmadı` : ""}{veri.birlesen ? ` · ${sayi(veri.birlesen)} gün devri satırı önceki günle tek olay sayıldı` : ""}</span>
               {goster < satirlar.length && <button type="button" onClick={() => setGoster(g => g + 50)} style={{ height: 34, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", cursor: "pointer", fontSize: 12.5 }}>50 saha daha göster</button>}
             </div>
           </section>

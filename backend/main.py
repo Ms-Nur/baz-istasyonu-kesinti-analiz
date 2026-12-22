@@ -5088,7 +5088,7 @@ def _ek_kesinti_oku(yil: int = None, ceyrek: int = 0, il: str = None, tum_yillar
     conn = baglanti_olustur()
     sql = ("SELECT site_id, tarih, il, ilce, cluster, ay, yil, kesinti_baslangic, kesinti_sure_saat, backup, "
            "problem_turu, kok_sebep, ust_kirilim, alt_kirilim, reason_yeni_format, data3g, data4g, "
-           "mains_baslangic, mains_bitis FROM kesintiler")
+           "mains_baslangic, mains_bitis, kesinti_bitis, spof, gelir FROM kesintiler")
     params = ()
     if not tum_yillar:
         sql += " WHERE yil=?"
