@@ -83,9 +83,29 @@ def _aku_coz(s):
     return '', 0.0
 
 
+def gun_devri_maskesi(df: pd.DataFrame) -> pd.Series:
+    """True = gün devreden kesintinin DEVAM satırı (ertesi gün 00:00'da başlayan, önceki gün 23:59'da biten satırın
+    devamı). Bu satırda aynı backup tekrar yazılır; saha bir kez kesilmiştir. Kolonlar yoksa hepsi False."""
+    if df.empty or 'kesinti_baslangic' not in df or 'kesinti_bitis' not in df:
+        return pd.Series(False, index=df.index)
+    def dk(v):
+        try:
+            p = str(v).strip().split(':'); return int(p[0]) * 60 + int(p[1])
+        except Exception:
+            return None
+    t = pd.to_datetime(df['tarih'], errors='coerce')
+    sira = pd.DataFrame({'s': df['site_id'], 't': t}).sort_values(['s', 't']).index
+    s_, t_ = df.loc[sira, 'site_id'], t.loc[sira]
+    bas = df.loc[sira, 'kesinti_baslangic'].map(dk)
+    bit = df.loc[sira, 'kesinti_bitis'].map(dk)
+    devam = (s_ == s_.shift(1)) & ((t_ - t_.shift(1)).dt.days == 1) & (bas == 0) & (bit.shift(1) >= 23 * 60 + 59)
+    return devam.reindex(df.index).fillna(False).astype(bool)
+
+
 def hazirla(df: pd.DataFrame) -> pd.DataFrame:
-    """kesintiler tablosundan gerekli kolonları normalize eder."""
-    d = df.copy()
+    """kesintiler tablosundan gerekli kolonları normalize eder. Gün devreden kesintinin devam satırı atılır
+    (saha bir kez kesilmiş, backup bir kez basar)."""
+    d = df[~gun_devri_maskesi(df)].copy()
     d['tarih'] = pd.to_datetime(d['tarih'], errors='coerce')
     d = d.dropna(subset=['tarih', 'site_id'])
     d['enerji'] = aku_enerji_maskesi(d)

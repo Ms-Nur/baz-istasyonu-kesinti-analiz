@@ -71,7 +71,21 @@ def topsis(X: np.ndarray, w: np.ndarray, yon: np.ndarray) -> np.ndarray:
 
 
 def saha_matrisi(kes: pd.DataFrame) -> pd.DataFrame:
-    from analitik.aku_ml import backup_dakika
+    from analitik.aku_ml import backup_dakika, gun_devri_maskesi
+    # Gün devreden kesinti tek kesinti: devam satırı kesinti sayısına ve son 3 backup'a girmez,
+    # süresi ise ilk güne eklenir (toplam kesinti saati değişmez).
+    kes = kes.copy()
+    devam = gun_devri_maskesi(kes)
+    if devam.any():
+        kes['_sure'] = pd.to_numeric(kes.get('kesinti_sure_saat'), errors='coerce').fillna(0)
+        kes['_olay'] = (~devam.reindex(kes.sort_values(['site_id', 'tarih']).index)).cumsum().reindex(kes.index)
+        top = kes.groupby('_olay')['_sure'].transform('sum')
+        kes.loc[~devam, 'kesinti_sure_saat'] = top[~devam]
+        for c in ('data3g', 'data4g', 'agirlik'):
+            if c in kes:
+                kes[c] = pd.to_numeric(kes[c], errors='coerce')
+                kes.loc[~devam, c] = kes.groupby('_olay')[c].transform('sum')[~devam]
+        kes = kes[~devam].drop(columns=['_sure', '_olay'])
     k = kes.copy()
     k['backup_dk'] = k['backup'].map(backup_dakika)
     from analitik.aku_ml import aku_enerji_maskesi
