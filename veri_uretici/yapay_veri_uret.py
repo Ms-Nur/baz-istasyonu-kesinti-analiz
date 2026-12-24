@@ -740,10 +740,15 @@ def referans_yaz(yol):
     sheet('GELİR', ['Site ID', 'TOPLAM_GELİR'], [[s['sid'], s['gelir']] for s in SAHALAR])
     sheet('SPOF', ['Site ID', 'SPOF-1'], [[s['sid'], s['spof']] for s in SAHALAR])
     sheet('SABİT JENERATÖR DURUMU', ['Site ID', 'VAR MI?'], [[s['sid'], s['sabit_jen']] for s in SAHALAR])
+    from aku_parca import parca_tanimlari
     aku = []
     for s in SAHALAR:
-        aku += [[s['sid'], s['aku_tip']]] * s['aku_adet'] if s['aku_tip'] else [[s['sid'], 'Akü değil']]
-    sheet('AKÜ BİLGİSİ', ['Saha Kodu', 'TİP'], aku)
+        if s['aku_tip']:
+            aku += [[s['sid'], s['aku_tip'], p] for p in parca_tanimlari(s['sid'], s['aku_tip'], s['aku_adet'])]
+        else:
+            aku.append([s['sid'], 'Akü değil', ''])
+    sheet('AKÜ BİLGİSİ', ['Saha Kodu', 'TİP', 'PARÇA TANIMI'], aku)
+    wb['AKÜ BİLGİSİ'].column_dimensions['C'].width = 52
     sheet('SAHA BİLGİLERİ', ['SITE_ID', 'CITY', 'COUNTY'], [[s['sid'], s['il'], s['ilce']] for s in SAHALAR])
     sheet('CLUSTER DAĞILIM', ['ILCE', 'Cluster_Yeni'], [[k, v] for k, v in A_CLUSTER.items()])
     wb.save(yol)
