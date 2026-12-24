@@ -49,7 +49,11 @@ export default function AkuMlRisk({ ml }) {
         <Tile etiket="Yakalama oranı" deger={yz(rf.recall)} baglam={`Gerçek kritik kesintilerin yakalanan payı · kural ${yz(kural.recall)}`} chip={rf.roc_auc != null ? `AUC ${String(rf.roc_auc).replace(".", ",")}` : null} chipTur="mut" />
       </Tiles>
       <Kart baslik="ML risk tahmini · saha listesi"
-        alt={`Bugün enerji kesilse backup'ın ${veri.tanim?.kritik_dk ?? 60} dk altında kalma olasılığı. Model ${veri.tanim?.veri_araligi?.[0] ?? ""} – ${veri.tanim?.veri_araligi?.[1] ?? ""} kesintileriyle eğitildi; test ${veri.tanim?.test_baslangic ?? ""} sonrası.`}
+        alt={(() => {
+          const t = veri.tanim || {}, [bas = "", son = ""] = t.veri_araligi || [];
+          const egBit = t.test_baslangic ? new Date(new Date(t.test_baslangic).getTime() - 864e5).toISOString().slice(0, 10) : "";
+          return `Bugün enerji kesilse backup'ın ${t.kritik_dk ?? 60} dk altında kalma olasılığı. Başarı ölçümü (ML test modeli): ${bas} – ${egBit} verisiyle eğitilip ${t.test_baslangic ?? ""} – ${son} döneminde test edildi. Saha risk yüzdeleri (ML canlı tahmin modeli): tüm veriyle (${bas} – ${son}) yeniden eğitilen modelle hesaplandı.`;
+        })()}
         sag={<>
           <input type="search" aria-label="Saha ara" placeholder="Saha kodu veya cluster (;)" value={ara} onChange={(e) => setAra(e.target.value)} style={{ height: 34, width: 220, padding: "0 10px", fontSize: 13 }} />
           <Seg secenekler={[["yuksek", `Yüksek (${yuksek.length})`], ["gizli", `Kuralın kaçırdığı (${gizli.length})`], ["tumu", `Tümü (${tum.length})`]]} deger={filtre} onChange={setFiltre} kucuk />

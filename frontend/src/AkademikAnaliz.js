@@ -205,7 +205,7 @@ function AkuML() {
         <div style={BASLIK}>Yöntem karşılaştırması (test dönemi)</div>
         <div style={ACIKLAMA}>
           Yeşil satır en yüksek F1'e sahip yöntem. Rozetler: ✅ iyi (0,70+), ⚠️ orta (0,50–0,70), ❌ zayıf (0,50 altı); ROC-AUC için ✅ 0,80+.
-          Eğitim (modelin öğrendiği geçmiş): {t.veri_araligi[0]} – {new Date(new Date(t.test_baslangic).getTime() - 864e5).toISOString().slice(0, 10)} ({veri.egitim_ornek} kesinti, {veri.egitim_pozitif} kritik). Test (modelin hiç görmediği dönem): {t.test_baslangic} sonrası ({veri.test_ornek} kesinti, {veri.test_pozitif} kritik).
+          Eğitim (modelin öğrendiği geçmiş): {t.veri_araligi[0]} – {new Date(new Date(t.test_baslangic).getTime() - 864e5).toISOString().slice(0, 10)} ({veri.egitim_ornek} kesinti, {veri.egitim_pozitif} kritik). Test (modelin hiç görmediği dönem): {t.test_baslangic} – {t.veri_araligi[1]} ({veri.test_ornek} kesinti, {veri.test_pozitif} kritik). Bu tablodaki başarı ölçümü (ML test modeli) yalnız eğitim dönemiyle kurulur. Akü Takip'teki saha risk yüzdeleri (ML canlı tahmin modeli) ise ölçümden sonra tüm veriyle ({t.veri_araligi[0]} – {t.veri_araligi[1]}) yeniden eğitilen ayrı bir modelle hesaplanır; test sonucu bu modelden alınmaz, sızıntı yoktur.
         </div>
         <MetrikTablosu yontemler={y} kolonlar={[["f1", "F1 (genel başarı)"], ["precision", "İsabet"], ["recall", "Yakalama"], ["roc_auc", "ROC-AUC"], ["pr_auc", "PR-AUC"], ["tp", "Doğru alarm"], ["fp", "Boşa alarm"], ["fn", "Kaçırılan"]]} />
       </div>
