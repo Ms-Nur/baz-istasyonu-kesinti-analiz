@@ -15,61 +15,61 @@
    },
    {
     "hata_orani": 0.05,
-    "kural_f1": 0.755,
-    "kural_std": 0.003,
-    "rf_f1": 0.795,
-    "rf_std": 0.01,
-    "lr_f1": 0.753,
-    "lr_std": 0.004
+    "kural_f1": 0.752,
+    "kural_std": 0.006,
+    "rf_f1": 0.791,
+    "rf_std": 0.006,
+    "lr_f1": 0.745,
+    "lr_std": 0.01
    },
    {
     "hata_orani": 0.1,
-    "kural_f1": 0.741,
+    "kural_f1": 0.736,
     "kural_std": 0.008,
-    "rf_f1": 0.774,
-    "rf_std": 0.02,
-    "lr_f1": 0.746,
-    "lr_std": 0.002
+    "rf_f1": 0.777,
+    "rf_std": 0.01,
+    "lr_f1": 0.736,
+    "lr_std": 0.009
    },
    {
     "hata_orani": 0.15,
-    "kural_f1": 0.744,
-    "kural_std": 0.012,
-    "rf_f1": 0.782,
-    "rf_std": 0.008,
-    "lr_f1": 0.741,
-    "lr_std": 0.008
+    "kural_f1": 0.737,
+    "kural_std": 0.006,
+    "rf_f1": 0.777,
+    "rf_std": 0.011,
+    "lr_f1": 0.732,
+    "lr_std": 0.01
    },
    {
     "hata_orani": 0.2,
-    "kural_f1": 0.727,
+    "kural_f1": 0.743,
     "kural_std": 0.011,
-    "rf_f1": 0.777,
-    "rf_std": 0.017,
-    "lr_f1": 0.734,
-    "lr_std": 0.005
+    "rf_f1": 0.773,
+    "rf_std": 0.011,
+    "lr_f1": 0.736,
+    "lr_std": 0.007
    },
    {
     "hata_orani": 0.25,
-    "kural_f1": 0.719,
-    "kural_std": 0.014,
-    "rf_f1": 0.755,
-    "rf_std": 0.014,
-    "lr_f1": 0.724,
-    "lr_std": 0.008
+    "kural_f1": 0.728,
+    "kural_std": 0.013,
+    "rf_f1": 0.777,
+    "rf_std": 0.01,
+    "lr_f1": 0.727,
+    "lr_std": 0.007
    },
    {
     "hata_orani": 0.3,
-    "kural_f1": 0.717,
-    "kural_std": 0.014,
-    "rf_f1": 0.764,
-    "rf_std": 0.016,
-    "lr_f1": 0.717,
-    "lr_std": 0.008
+    "kural_f1": 0.712,
+    "kural_std": 0.007,
+    "rf_f1": 0.766,
+    "rf_std": 0.01,
+    "lr_f1": 0.718,
+    "lr_std": 0.01
    }
   ],
-  "sure_sn": 541,
-  "olusturma": "2026-12-22 22:29"
+  "sure_sn": 597,
+  "olusturma": "2026-12-24 15:17"
  },
  "ml_pencere": {
   "aciklama": "Akü modelinde backup geçmişinin ne kadar geriye bakılarak okunacağı: tüm geçmiş, kesitten geriye son 12 ay, son 12 ay + yakın dönem özellikleri (son 3 ayda en düşük backup, son 6 ayda 60 dk altı oranı). Aynı tanım hem öğrenme örneklerine hem tahmine uygulandı; iki farklı test başlangıcı, her biri 3 tohum ortalaması.",

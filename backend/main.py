@@ -5469,6 +5469,11 @@ def rapor_haftalik(bitis: str = None, token_data=Depends(rol_kontrol("goruntuley
         # Hafta henüz bitmediyse veri olan son güne kadar alınır; geçen hafta da aynı gün sayısıyla karşılaştırılır.
         son_veri = df_oku("SELECT MAX(tarih) AS t FROM kesintiler", conn)['t'].iloc[0]
         secilen = pd.to_datetime(bitis or son_veri)
+        if not bitis and son_veri and secilen.weekday() < 3:
+            # varsayılan: son verinin haftası henüz 1–3 gün ise bir önceki (tamamlanmış) hafta açılır
+            secilen = secilen - pd.Timedelta(days=int(secilen.weekday()) + 1)
+        if son_veri and secilen > pd.to_datetime(son_veri):
+            secilen = pd.to_datetime(son_veri)   # veri olmayan gelecek hafta seçilirse veri olan son hafta
         pzt = secilen - pd.Timedelta(days=int(secilen.weekday()))
         b = min(pzt + pd.Timedelta(days=6), pd.to_datetime(son_veri)) if son_veri else pzt + pd.Timedelta(days=6)
         if b < pzt:

@@ -147,7 +147,9 @@ def ozellikler(g: pd.DataFrame, t: pd.Timestamp, ay: int, pencere_ay: int = None
     b6 = olculen[olculen['tarih'] >= t - pd.DateOffset(months=6)]['backup_dk']
     bk = olculen['backup_dk']
     son3, son5 = bk.tail(3), olculen.tail(5)
-    ilk = g.iloc[-1]
+    # Akü tipi/adedi, gelir, SPOF: kesit anında bilinen son kayıttan (geleceğe ait bilgi sızmasın;
+    # ör. 2026'da değişen akü 2024 örneklerine yansımasın). Kesit öncesi kayıt yoksa sahanın ilk kaydı.
+    ilk = once_tum.iloc[-1] if len(once_tum) else g.iloc[0]
     tip, adet = _aku_coz(ilk.get('aku_bilgisi'))
     gelir = pd.to_numeric(ilk.get('gelir'), errors='coerce')
     spof = pd.to_numeric(ilk.get('spof'), errors='coerce')
