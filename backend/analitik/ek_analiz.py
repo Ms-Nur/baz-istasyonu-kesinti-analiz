@@ -315,9 +315,9 @@ def backup_ihtiyac(kes: pd.DataFrame, yuk: pd.DataFrame, il: str = None) -> dict
     p.loc[p['tarih_dt'] >= son_t - pd.DateOffset(months=6), 'agirlik'] = 2.0
     p.loc[p['tarih_dt'] >= site_son - pd.DateOffset(months=3), 'agirlik'] = 3.0
 
-    # --- gerçek dayanım (tüm olaylar): son 3 olay ortalaması + eğilim ---
-    son3 = d.groupby('site_id')['bkp'].apply(lambda s: s.tail(3).mean())
-    onceki = d.groupby('site_id')['bkp'].apply(lambda s: s.iloc[:-3].tail(6).mean() if len(s) > 3 else float('nan'))
+    # --- gerçek dayanım: ihtiyaçla aynı 12 aylık pencereden son 3 olay ortalaması + eğilim (eski yıllar karışmaz) ---
+    son3 = p.groupby('site_id')['bkp'].apply(lambda s: s.tail(3).mean())
+    onceki = p.groupby('site_id')['bkp'].apply(lambda s: s.iloc[:-3].tail(6).mean() if len(s) > 3 else float('nan'))
     n_tum = d.groupby('site_id').size()
 
     def kritik_mi(g):

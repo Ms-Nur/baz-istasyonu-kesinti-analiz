@@ -2289,7 +2289,8 @@ def _aku_analiz_hesapla(yil: int = None):
     df = _gun_devri_satirlarini_at(df).sort_values(['site_id', 'tarih'], ascending=[True, False])
 
     en_son_tarih = pd.to_datetime(en_son_satir.iloc[0]['en_son'], errors='coerce') if not en_son_satir.empty else pd.NaT
-    alt_sinir_tarih = (en_son_tarih.replace(day=1) - pd.DateOffset(months=5)) if pd.notna(en_son_tarih) else None
+    from analitik.aku_ml import alti_ay_siniri
+    alt_sinir_tarih = alti_ay_siniri(en_son_tarih) if pd.notna(en_son_tarih) else None
 
     sonuc = []
     for site_id, grup in df.groupby('site_id'):
@@ -4442,17 +4443,26 @@ def aku_genel_backup_durumlari(response: Response, token_data = Depends(rol_kont
         backup_df = df_oku("""
             SELECT site_id, backup, tarih, kesinti_baslangic, kesinti_bitis FROM kesintiler
             WHERE problem_turu LIKE '%ELEKTRIK%' AND problem_turu NOT LIKE '%GEÇİŞ%' AND problem_turu NOT LIKE '%GECIS%' AND COALESCE(kok_sebep,'') NOT ILIKE '%SMALLCELL%' AND COALESCE(alt_kirilim,'') NOT ILIKE '%SMALLCELL%' AND aku_bilgisi != '' AND aku_bilgisi IS NOT NULL
-            AND yil = ? ORDER BY site_id, tarih DESC
-        """, conn, params=(_guncel_yil(),))
+            ORDER BY site_id, tarih DESC
+        """, conn)
+        en_son_df = df_oku("SELECT MAX(tarih) AS en_son FROM kesintiler", conn)
         conn.close()
         backup_df = _gun_devri_satirlarini_at(backup_df).sort_values(['site_id', 'tarih'], ascending=[True, False])
 
-        ort_backup = {}
-        for site_id, grup in backup_df.groupby('site_id'):
-            son3 = grup.head(3)
-            dakikalar = [(_backup_dakika(b) or 0) for b in son3['backup']]
-            if dakikalar:
-                ort_backup[site_id] = round(sum(dakikalar) / len(dakikalar) / 60, 2)
+        # Akü Takip ile aynı dönem: son 6 ay (veri olan son günün ayı dahil 6 takvim ayı), yıl şartı yok.
+        # Bu dönemdeki en son 3 enerji kesintisinin backup ortalaması; 3'ten az ise olanların ortalaması (adet de döner).
+        from analitik.aku_ml import alti_ay_siniri
+        backup_df['_t'] = pd.to_datetime(backup_df['tarih'], errors='coerce')
+        ort_backup, ort_adet = {}, {}
+        en_son = pd.to_datetime(en_son_df.iloc[0]['en_son'], errors='coerce') if not en_son_df.empty else pd.NaT
+        if pd.notna(en_son):
+            sinir = alti_ay_siniri(en_son)   # Akü Takip ile aynı referans: veri olan son gün
+            for site_id, grup in backup_df[backup_df['_t'] >= sinir].groupby('site_id'):
+                son3 = grup.head(3)
+                dakikalar = [(_backup_dakika(b) or 0) for b in son3['backup']]
+                if dakikalar:
+                    ort_backup[site_id] = round(sum(dakikalar) / len(dakikalar) / 60, 2)
+                    ort_adet[site_id] = len(dakikalar)
 
         override_sozluk = {}
         for _, r in override_df.iterrows():
@@ -4478,6 +4488,7 @@ def aku_genel_backup_durumlari(response: Response, token_data = Depends(rol_kont
                 'jen_baglanirmi': alan('jen_baglanirmi', 'JEN BAĞLANIRMI?'),
                 'backup': alan('backup', 'BACKUP'),
                 'backup_suresi_saat': ort_backup.get(site_id),
+                'backup_olay_sayisi': ort_adet.get(site_id, 0),
             })
         return sonuc
     except Exception as e:

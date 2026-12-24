@@ -243,7 +243,7 @@ function GenelSahaBackupDurumlari({ rol, onVeriDegisti, hedefSaha }) {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead>
             <tr>
-              {["Site ID", "İl", "İlçe", "Saha Tipi", "Jen Bağlama Durumu", "Jen Bağlanır mı?", "Backup", "Ort. Backup (sa) (Revize)"].map(b => (
+              {["Site ID", "İl", "İlçe", "Saha Tipi", "Jen Bağlama Durumu", "Jen Bağlanır mı?", "Backup", "Ort. Backup (sa) (Son 6 ay, son 3)"].map(b => (
                 <th key={b} style={{ padding: "8px 10px", background: "#F1F5F9", textAlign: "left",
                   borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{b}</th>
               ))}

@@ -133,6 +133,13 @@ def _egim(t, y):
     return float(np.polyfit(x, np.asarray(y, float), 1)[0])
 
 
+def alti_ay_siniri(t: pd.Timestamp) -> pd.Timestamp:
+    """Akü Takip listesinin "son 6 ay" sınırı: referans günün ayının 1'inden 5 ay geri (o ay dahil 6 takvim ayı).
+    Akü Takip, Genel Saha Backup ve ML'deki kural karşılaştırması aynı sınırı kullanır."""
+    t = pd.Timestamp(t)
+    return t.normalize().replace(day=1) - pd.DateOffset(months=5)
+
+
 def ozellikler(g: pd.DataFrame, t: pd.Timestamp, ay: int, pencere_ay: int = None) -> dict:
     """Bir sahanın t anından ÖNCEKİ kayıtlarından özellik vektörü (g: sahanın kesintileri).
     Backup geçmişi yalnız t'den geriye pencere_ay ay içinden alınır (0 = tüm geçmiş)."""
