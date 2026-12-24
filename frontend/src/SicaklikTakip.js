@@ -71,7 +71,7 @@ export default function SicaklikTakip({ rol }) {
       .then(data => {
         if (Array.isArray(data)) {
           setYillar(data);
-          if (data.length > 0) setSeciliYil(data[data.length - 1]);
+          setSeciliYil("son12");
         }
       })
       .catch(e => console.error("Yıllar alınamadı:", e));
@@ -91,7 +91,7 @@ export default function SicaklikTakip({ rol }) {
   const veriYukle = async () => {
   setYukleniyor(true);
     try {
-      const url = seciliYil !== null ? `${API}/sicaklik/analiz?yil=${seciliYil}` : `${API}/sicaklik/analiz`;
+      const url = seciliYil === "son12" ? `${API}/sicaklik/analiz?son12=true` : `${API}/sicaklik/analiz?yil=${seciliYil}`;
       const res = await authFetch(url);
       const data = await res.json();
       setVeriler(Array.isArray(data) ? data : []);
@@ -192,21 +192,36 @@ export default function SicaklikTakip({ rol }) {
       {/* Özet Kartlar (taslak) */}
       {(() => {
         const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-        const aylik = AYLAR.map((a) => veriler.reduce((t, v) => t + (v.aylik_dagilim?.[a] || 0), 0));
+        // Son 12 ay: anahtarlar "Ay (YY)"; son ayı bul, geriye 12 ayı kronolojik doldur
+        let eksen = AYLAR.map((a, i) => ({ anahtar: a, etiket: a.slice(0, 3), ayNo: i }));
+        if (seciliYil === "son12") {
+          let enBuyuk = -1;
+          veriler.forEach((v) => Object.keys(v.aylik_dagilim || {}).forEach((k) => {
+            const m = k.match(/^(.+) \((\d{2})\)$/); if (!m) return;
+            const n = Number(m[2]) * 12 + AYLAR.indexOf(m[1]); if (n > enBuyuk) enBuyuk = n;
+          }));
+          if (enBuyuk < 0) { const d = new Date(); enBuyuk = (d.getFullYear() % 100) * 12 + d.getMonth(); }
+          eksen = Array.from({ length: 12 }, (_, i) => {
+            const n = enBuyuk - 11 + i, ay = ((n % 12) + 12) % 12, yy = String(Math.floor(n / 12)).padStart(2, "0");
+            return { anahtar: `${AYLAR[ay]} (${yy})`, etiket: `${AYLAR[ay].slice(0, 3)} (${yy})`, ayNo: ay };
+          });
+        }
+        const aylik = eksen.map((e) => veriler.reduce((t, v) => t + (v.aylik_dagilim?.[e.anahtar] || 0), 0));
         const toplamK = veriler.reduce((t, v) => t + (v.kesinti_sayisi || 0), 0);
-        const yaz = aylik[5] + aylik[6] + aylik[7];
+        const yaz = aylik.reduce((t, x, i) => t + (eksen[i].ayNo >= 5 && eksen[i].ayNo <= 7 ? x : 0), 0);
+        const donemAdi = seciliYil === "son12" ? "Son 12 ay" : seciliYil;
         return (<>
           <Tiles>
-            <Tile etiket="Sıcaklık kesintisi" deger={toplamK.toLocaleString("tr-TR")} baglam={`${seciliYil ?? "Tüm yıllar"} · ${ozet.toplam} tekil saha`} />
+            <Tile etiket="Sıcaklık kesintisi" deger={toplamK.toLocaleString("tr-TR")} baglam={`${donemAdi} · ${ozet.toplam} tekil saha`} />
             <Tile etiket="Kritik (3+)" deger={ozet.kritik} baglam={`Riskli ${ozet.riskli} · Uyarı ${ozet.uyari} · Takip ${ozet.takipEdiliyor}`} chip="Listele" chipTur="bad" onClick={() => setFiltre("Kritik")} aktif={filtre === "Kritik"} />
             <Tile etiket="Tekrar uyarısı" deger={ozet.tekrarUyari} baglam="Aksiyon sonrası yeniden sıcaklık kesintisi" chip="İzle" chipTur="warn" onClick={() => setFiltre("Tekrar Uyarı")} aktif={filtre === "Tekrar Uyarı"} />
             <Tile etiket="Ortak kritik saha" deger={ortakKritikSahalar.length} baglam="Birden çok yılda kritik olan saha" chip="Öncelik" chipTur="bad" onClick={() => setOrtakKritikAcik(true)} />
             <Tile etiket="Yaz ayları payı" deger={toplamK ? `%${Math.round((yaz / toplamK) * 100)}` : "—"} baglam="Haziran–Ağustos" />
           </Tiles>
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "stretch" }}>
-          <Kart style={{ flex: "2 1 640px" }} baslik="Aylık sıcaklık kesintisi" alt={`Kesinti adedi · ${seciliYil ?? "tüm yıllar"}`}
+          <Kart style={{ flex: "2 1 640px" }} baslik="Aylık sıcaklık kesintisi" alt={`Kesinti adedi · ${donemAdi}`}
             sag={<span style={{ fontSize: 12.5, color: "#556070" }}><span style={{ color: "#EA580C" }}>■</span> Yaz ayları <span style={{ color: "#94A3B8", marginLeft: 10 }}>■</span> Diğer aylar</span>}>
-            <SutunGrafik veri={AYLAR.map((a, i) => ({ etiket: a.slice(0, 3), deger: aylik[i], renk: i >= 5 && i <= 7 ? "#EA580C" : "#94A3B8" }))} />
+            <SutunGrafik veri={eksen.map((e, i) => ({ etiket: e.etiket, deger: aylik[i], renk: e.ayNo >= 5 && e.ayNo <= 7 ? "#EA580C" : "#94A3B8" }))} />
           </Kart>
           <Kart style={{ flex: "1 1 340px" }} baslik="Ortak kritik sahalar" alt="Birden çok yılda kritik; öncelikli klima kontrolü"
             sag={ortakKritikSahalar.length > 0 ? <button onClick={() => setOrtakKritikAcik(true)} style={{ height: 30, padding: "0 12px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: "#0369A1" }}>Tümü ({ortakKritikSahalar.length})</button> : null}>
@@ -250,13 +265,14 @@ export default function SicaklikTakip({ rol }) {
           style={{ height: 34, padding: "0 10px", border: "1px solid #CBD5E1", borderRadius: 8, fontSize: 12.5, background: "#fff" }}>
           {clusterler.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
-        <select value={seciliYil ?? ""} onChange={e => setSeciliYil(Number(e.target.value))}
+        <select value={seciliYil ?? ""} onChange={e => setSeciliYil(e.target.value === "son12" ? "son12" : Number(e.target.value))}
           style={{ height: 34, padding: "0 10px", border: "1px solid #CBD5E1", borderRadius: 8, fontSize: 12.5, background: "#fff" }}>
+          <option value="son12">Son 12 ay</option>
           {yillar.map(y => <option key={y} value={y}>{y}</option>)}
         </select>
         <span style={{ fontSize: 12, color: "#94A3B8" }}>{filtreliVeriler.length} saha</span>
         <button onClick={async () => {
-          const url = seciliYil !== null ? `${API}/sicaklik/excel-indir?yil=${seciliYil}` : `${API}/sicaklik/excel-indir`;
+          const url = seciliYil === "son12" ? `${API}/sicaklik/excel-indir?son12=true` : `${API}/sicaklik/excel-indir?yil=${seciliYil}`;
           const res = await authFetch(url);
           const blob = await res.blob();
           const link = document.createElement("a");

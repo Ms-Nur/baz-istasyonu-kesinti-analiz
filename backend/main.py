@@ -2564,18 +2564,42 @@ def aku_excel_indir(yil: int = None, token_data = Depends(rol_kontrol("goruntule
         import traceback
         return {"hata": str(e), "detay": traceback.format_exc()}
 
-def _sicaklik_analiz_hesapla(yil: int = None):
-    """Sıcaklık kaynaklı kesinti analizi. yil verilmezse güncel yıl kullanılır."""
-    yil = yil if yil is not None else _guncel_yil()
+_AY_ADLARI_TR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+
+
+def _son12_ay_baslangic(conn):
+    """Veri olan son günün ayı dahil geriye 12 takvim ayının ilk günü (yıl geçişinde sıfırlanmaz)."""
+    en_son = df_oku("SELECT MAX(tarih) AS en_son FROM kesintiler", conn)
+    t = pd.to_datetime(en_son.iloc[0]['en_son'], errors='coerce') if not en_son.empty else pd.NaT
+    if pd.isna(t):
+        t = pd.Timestamp.today()
+    return (t.normalize().replace(day=1) - pd.DateOffset(months=11)).strftime('%Y-%m-%d')
+
+
+def _sicaklik_analiz_hesapla(yil: int = None, son12: bool = False):
+    """Sıcaklık kaynaklı kesinti analizi.
+    son12=True: son 12 ay (yıllar arası; aylık dağılım "Ay (YY)" anahtarlarıyla, kronolojik).
+    Aksi halde yil (verilmezse güncel yıl) — yıllık görünüm ve ortak kritik saha analizi için."""
     conn = baglanti_olustur()
-    df = df_oku("""
-        SELECT site_id, tarih, ay, kesinti_sure_saat, backup,
-               aku_bilgisi, il, ilce, cluster, yil
-        FROM kesintiler
-        WHERE reason_yeni_format = 'SICAKLIK'
-        AND yil = ?
-        ORDER BY site_id, tarih DESC
-    """, conn, params=(yil,))
+    if son12:
+        df = df_oku("""
+            SELECT site_id, tarih, ay, kesinti_sure_saat, backup,
+                   aku_bilgisi, il, ilce, cluster, yil
+            FROM kesintiler
+            WHERE reason_yeni_format = 'SICAKLIK'
+            AND tarih >= ?
+            ORDER BY site_id, tarih DESC
+        """, conn, params=(_son12_ay_baslangic(conn),))
+    else:
+        yil = yil if yil is not None else _guncel_yil()
+        df = df_oku("""
+            SELECT site_id, tarih, ay, kesinti_sure_saat, backup,
+                   aku_bilgisi, il, ilce, cluster, yil
+            FROM kesintiler
+            WHERE reason_yeni_format = 'SICAKLIK'
+            AND yil = ?
+            ORDER BY site_id, tarih DESC
+        """, conn, params=(yil,))
 
     notlar = df_oku(
         "SELECT * FROM sicaklik_notlar ORDER BY olusturma_tarihi DESC",
@@ -2599,7 +2623,14 @@ def _sicaklik_analiz_hesapla(yil: int = None):
         else:
             risk = "Uyarı"
 
-        aylik = grup.groupby('ay').size().to_dict()
+        if son12:
+            _t = pd.to_datetime(grup['tarih'], errors='coerce').dropna().sort_values()
+            aylik = {}
+            for d in _t:
+                k = f"{_AY_ADLARI_TR[d.month - 1]} ({d.year % 100:02d})"
+                aylik[k] = aylik.get(k, 0) + 1
+        else:
+            aylik = grup.groupby('ay').size().to_dict()
 
         site_notlar = notlar[notlar['site_id'] == site_id]
         son_not = site_notlar.iloc[0].to_dict() if not site_notlar.empty else None
@@ -2698,10 +2729,10 @@ def _sicaklik_analiz_hesapla(yil: int = None):
 
 
 @app.get("/sicaklik/analiz")
-def sicaklik_analiz(yil: int = None, token_data = Depends(rol_kontrol("goruntuleyen"))):
-    """Sıcaklık kaynaklı kesinti analizi"""
+def sicaklik_analiz(yil: int = None, son12: bool = False, token_data = Depends(rol_kontrol("goruntuleyen"))):
+    """Sıcaklık kaynaklı kesinti analizi (son12=true: son 12 ay, yıl geçişinde sıfırlanmaz)"""
     try:
-        return _sicaklik_analiz_hesapla(yil)
+        return _sicaklik_analiz_hesapla(yil, son12)
     except Exception as e:
         import traceback
         return {"hata": str(e), "detay": traceback.format_exc()}
@@ -3292,7 +3323,7 @@ async def admin_tarih_sil(tarih: str = Query(..., description="YYYY-MM-DD"),
         return {"basarili": False, "hata": str(e), "detay": traceback.format_exc()}
 
 @app.get("/sicaklik/excel-indir")
-def sicaklik_excel_indir(yil: int = None, token_data = Depends(rol_kontrol("goruntuleyen"))):
+def sicaklik_excel_indir(yil: int = None, son12: bool = False, token_data = Depends(rol_kontrol("goruntuleyen"))):
     """Sıcaklık analiz sonuçlarını (sicaklik/analiz ile birebir aynı veri) Excel olarak indir"""
     try:
         from openpyxl import Workbook
@@ -3300,7 +3331,7 @@ def sicaklik_excel_indir(yil: int = None, token_data = Depends(rol_kontrol("goru
         from openpyxl.worksheet.datavalidation import DataValidation
         import tempfile
 
-        veriler = _sicaklik_analiz_hesapla(yil)
+        veriler = _sicaklik_analiz_hesapla(yil, son12)
 
         wb = Workbook()
         ws = wb.active
